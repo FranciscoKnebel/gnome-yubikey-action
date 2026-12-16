@@ -5,7 +5,7 @@ import Gtk from "gi://Gtk?version=4.0";
 
 import { CommandStore } from "../../helpers/command-store.js";
 import type { CommandRule } from "../../helpers/commands.js";
-import { isTriggerId, TRIGGER_IDS, type TriggerId } from "../../helpers/events.js";
+import { DEFAULT_TRIGGER, isTriggerId, TRIGGER_IDS } from "../../helpers/events.js";
 import { gettext as _ } from "../../helpers/gettext.js";
 import { triggerLabel } from "../labels.js";
 import { commandExamples } from "./examples.js";
@@ -17,8 +17,6 @@ import {
   unbindSettings,
   type SettingsBinding,
 } from "./shared.js";
-
-const DEFAULT_TRIGGER: TriggerId = "u2f-start";
 
 export const CommandExpanderRow = GObject.registerClass(
   class CommandExpanderRow extends Adw.ExpanderRow {

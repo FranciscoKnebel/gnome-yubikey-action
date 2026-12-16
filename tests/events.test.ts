@@ -42,10 +42,12 @@ describe("parseTouchEventCode", () => {
     });
   });
 
-  it("returns null for unknown event codes", () => {
+  it("returns null for unknown event codes and inherited object properties", () => {
     assert.equal(parseTouchEventCode("GPG_2"), null);
     assert.equal(parseTouchEventCode("U2F_"), null);
     assert.equal(parseTouchEventCode(""), null);
+    assert.equal(parseTouchEventCode("valueOf"), null);
+    assert.equal(parseTouchEventCode("toString"), null);
   });
 });
 

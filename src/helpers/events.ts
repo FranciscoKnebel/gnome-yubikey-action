@@ -19,6 +19,8 @@ export const DETECTOR_TRIGGER_IDS = ["detector-connected", "detector-disconnecte
 
 export const TRIGGER_IDS = [...TOUCH_TRIGGER_IDS, ...DETECTOR_TRIGGER_IDS] as const;
 
+export const DEFAULT_TRIGGER: TriggerId = "u2f-start";
+
 export type TouchTriggerId = (typeof TOUCH_TRIGGER_IDS)[number];
 export type DetectorTriggerId = (typeof DETECTOR_TRIGGER_IDS)[number];
 export type TriggerId = (typeof TRIGGER_IDS)[number];
@@ -70,7 +72,7 @@ export function isTriggerId(value: string): value is TriggerId {
 }
 
 export function isTouchEventCode(value: string): value is TouchEventCode {
-  return value in TOUCH_EVENT_TABLE;
+  return Object.hasOwn(TOUCH_EVENT_TABLE, value);
 }
 
 export function parseTouchEventCode(code: string): TouchDispatchEvent | null {

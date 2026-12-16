@@ -6,6 +6,12 @@ export function describeError(error: unknown): string {
   if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") {
     return String(error);
   }
+  if (typeof error === "object" && error !== null) {
+    if ("message" in error && typeof error.message === "string") {
+      const name = "name" in error && typeof error.name === "string" ? error.name : "Error";
+      return `${name}: ${error.message}`;
+    }
+  }
   if (typeof error === "symbol") return error.toString();
   try {
     return JSON.stringify(error) ?? "unknown error";

@@ -73,13 +73,28 @@ describe("volume helpers", () => {
 });
 
 describe("sound cache naming", () => {
-  it("sanitizes file names and includes volume, mtime, and size", () => {
-    assert.equal(
-      soundCacheFileName("/usr/share/sounds/message new!?.oga", 5, 1700000000, 1234),
-      "message_new__-x5-1700000000-1234.wav",
+  it("includes a path hash, raw volume, mtime including microseconds, and size", () => {
+    const name = soundCacheFileName(
+      "/usr/share/sounds/message new!?.oga",
+      5,
+      1700000000,
+      123,
+      1234,
     );
-    assert.equal(soundCacheFileName("noextension", 2.5, 10, 20), "noextension-x2.5-10-20.wav");
-    assert.equal(soundCacheFileName("/", 5, 1, 2), "sound-x5-1-2.wav");
+    assert.match(name, /^message_new__-[0-9a-f]{8}-x5-1700000000\.000123-1234\.wav$/);
+    assert.match(soundCacheFileName("noextension", 2.5, 10, 0, 20), /-x2\.5-10\.000000-20\.wav$/);
+    assert.match(soundCacheFileName("/", 5, 1, 0, 2), /^sound-[0-9a-f]{8}-x5-1\.000000-2\.wav$/);
+  });
+
+  it("distinguishes nearby gains, source paths, and sub-second mtimes", () => {
+    const path = "/usr/share/sounds/message.oga";
+    const base = soundCacheFileName(path, 3.0, 100, 0, 10);
+    assert.notEqual(soundCacheFileName(path, 2.96, 100, 0, 10), base);
+    assert.notEqual(soundCacheFileName(path, 3.01, 100, 0, 10), base);
+    assert.notEqual(soundCacheFileName(path, 3.04, 100, 0, 10), base);
+    assert.notEqual(soundCacheFileName("/a/message.oga", 3.0, 100, 0, 10), base);
+    assert.notEqual(soundCacheFileName("/b/message.oga", 3.0, 100, 0, 10), base);
+    assert.notEqual(soundCacheFileName(path, 3.0, 100, 1, 10), base);
   });
 });
 

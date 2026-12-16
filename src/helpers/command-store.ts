@@ -8,15 +8,15 @@ import {
   uniqueValidCommandIds,
   type CommandRule,
 } from "./commands.js";
-import { isTriggerId } from "./events.js";
+import { DEFAULT_TRIGGER, isTriggerId } from "./events.js";
 
 export type CommandChangeHandler = (id: string, key: string) => void;
 
 type CommandValues = Omit<CommandRule, "id">;
 
 function readValues(settings: Gio.Settings): CommandValues | null {
-  const event = settings.get_string("event");
-  if (!isTriggerId(event)) return null;
+  const rawEvent = settings.get_string("event");
+  const event = isTriggerId(rawEvent) ? rawEvent : DEFAULT_TRIGGER;
   return {
     name: settings.get_string("name"),
     enabled: settings.get_boolean("enabled"),
@@ -87,7 +87,7 @@ export class CommandStore {
     const defaults: CommandValues = {
       name: "",
       enabled: true,
-      event: "u2f-start",
+      event: DEFAULT_TRIGGER,
       command: "",
     };
     writeValues(this._open(id), defaults);

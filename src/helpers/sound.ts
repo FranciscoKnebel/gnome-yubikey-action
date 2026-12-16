@@ -29,10 +29,20 @@ export function formatVolume(volume: number): string {
   return clampVolume(volume).toFixed(1).replace(/\.0$/, "");
 }
 
+export function hashString(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index++) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 export function soundCacheFileName(
   soundFile: string,
   volume: number,
   mtimeSeconds: number,
+  mtimeUsec: number,
   size: number,
 ): string {
   const parts = soundFile.split("/");
@@ -47,7 +57,10 @@ export function soundCacheFileName(
   const dot = baseName.lastIndexOf(".");
   const stem = (dot > 0 ? baseName.slice(0, dot) : baseName).replace(/[^A-Za-z0-9._-]/g, "_");
   const safeStem = stem || "sound";
-  return `${safeStem}-x${formatVolume(volume)}-${mtimeSeconds}-${size}.wav`;
+  const pathHash = hashString(soundFile);
+  const cacheVolume = String(clampVolume(volume));
+  const usec = String(Math.max(0, Math.trunc(mtimeUsec))).padStart(6, "0");
+  return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}.wav`;
 }
 
 export function ffmpegArguments(source: string, output: string, volume: number): string[] {
