@@ -47,7 +47,7 @@ export function matchingRules(rules: readonly CommandRule[], event: DispatchEven
 
 export function commandEnvironment(
   event: DispatchEvent,
-  trigger: TriggerId = event.trigger,
+  trigger: TriggerId,
 ): Record<string, string> {
   return {
     YUBIKEY_ACTION_EVENT: event.code,

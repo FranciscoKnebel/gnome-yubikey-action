@@ -3,6 +3,7 @@ import GLib from "gi://GLib";
 
 import { runProcess } from "./subprocess.js";
 
+Gio._promisify(Gio.File.prototype, "query_info_async", "query_info_finish");
 Gio._promisify(Gio.File.prototype, "delete_async", "delete_finish");
 Gio._promisify(Gio.File.prototype, "enumerate_children_async", "enumerate_children_finish");
 Gio._promisify(Gio.File.prototype, "set_display_name_async", "set_display_name_finish");
@@ -13,6 +14,21 @@ const priority = GLib.PRIORITY_LOW;
 const cacheName = /-[0-9a-f]{8}-x[\d.]+-\d+\.\d{6}-\d+\.wav$/;
 const modified = (info: Gio.FileInfo) => info.get_attribute_uint64("time::modified");
 
+export async function soundSourceInfo(
+  path: string,
+  cancel: Gio.Cancellable,
+): Promise<Gio.FileInfo> {
+  if (!path.startsWith("/")) throw new Error("Expected an absolute sound path");
+  const info = await Gio.File.new_for_path(path).query_info_async(
+    "standard::type,standard::size,time::modified,time::modified-usec",
+    Gio.FileQueryInfoFlags.NONE,
+    GLib.PRIORITY_DEFAULT,
+    cancel,
+  );
+  if (info.get_file_type() !== Gio.FileType.REGULAR) throw new Error("Not a regular file");
+  return info;
+}
+
 export async function cached(file: Gio.File, cancel: Gio.Cancellable): Promise<boolean> {
   try {
     const info = await file.query_info_async(
@@ -22,7 +38,8 @@ export async function cached(file: Gio.File, cancel: Gio.Cancellable): Promise<b
       cancel,
     );
     return info.get_file_type() === Gio.FileType.REGULAR && info.get_size() > 0;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof GLib.Error)) throw error;
     return false;
   }
 }

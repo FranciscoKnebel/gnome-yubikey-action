@@ -1,11 +1,14 @@
 import type Gio from "gi://Gio";
 
-import type { DetectorState, TouchReason } from "../helpers/events.js";
+import {
+  TOUCH_START_EVENTS,
+  type DetectorState,
+  type TouchReason,
+  type TouchStartEvent,
+} from "../helpers/events.js";
 import { gettext as _ } from "../helpers/gettext.js";
 import { logError } from "../helpers/log.js";
 import { reasonLabel } from "./labels.js";
-
-export const NOTIFICATION_REASONS = ["gpg", "u2f", "mac"] as const;
 
 export interface NotificationContent {
   title: string;
@@ -15,13 +18,13 @@ export interface NotificationContent {
 
 export function notificationContent(
   settings: Gio.Settings,
-  reason: TouchReason,
+  event: TouchStartEvent,
 ): NotificationContent {
   const format = (template: string) =>
     template.replace(/\{(reason|event|trigger)\}/g, (token) => {
-      if (token === "{reason}") return reasonLabel(reason);
-      if (token === "{event}") return `${reason.toUpperCase()}_1`;
-      return `${reason}-start`;
+      if (token === "{reason}") return reasonLabel(event.reason);
+      if (token === "{event}") return event.code;
+      return event.trigger;
     });
   return {
     title: format(settings.get_string("notification-title").trim() || _("YubiKey Action")),
@@ -46,7 +49,7 @@ export class TouchNotifications {
     this._show = show;
     this._signalIds = [
       "notification-enabled",
-      ...NOTIFICATION_REASONS.map((reason) => `notification-on-${reason}`),
+      ...TOUCH_START_EVENTS.map(({ reason }) => `notification-on-${reason}`),
     ].map((key) =>
       settings.connect(`changed::${key}`, () => {
         for (const reason of this._open.keys()) {
@@ -70,12 +73,13 @@ export class TouchNotifications {
   }
 
   update(previous: DetectorState, current: DetectorState): void {
-    for (const reason of NOTIFICATION_REASONS) {
+    for (const event of TOUCH_START_EVENTS) {
+      const { reason } = event;
       if (!current.connected || !current.activeReasons.has(reason)) {
         this._close(reason);
       } else if (!previous.activeReasons.has(reason) && this._enabled(reason)) {
         try {
-          this._open.set(reason, this._show(notificationContent(this._settings, reason)));
+          this._open.set(reason, this._show(notificationContent(this._settings, event)));
         } catch (error) {
           logError("failed to show touch notification", error);
         }

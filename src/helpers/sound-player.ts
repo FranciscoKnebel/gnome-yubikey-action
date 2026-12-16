@@ -8,7 +8,13 @@ import {
 } from "../constants.js";
 import { logWarn } from "./log.js";
 import { expandHomePath } from "./paths.js";
-import { cached, prepareDirectory, pruneCache, publishCache } from "./sound-cache.js";
+import {
+  cached,
+  prepareDirectory,
+  pruneCache,
+  publishCache,
+  soundSourceInfo,
+} from "./sound-cache.js";
 import {
   clampVolume,
   fallbackBellCommand,
@@ -17,8 +23,6 @@ import {
   soundCacheFileName,
 } from "./sound.js";
 import { findExecutable, runProcess } from "./subprocess.js";
-
-Gio._promisify(Gio.File.prototype, "query_info_async", "query_info_finish");
 
 export type PlaybackResult = "amplified" | "original" | "bell" | "failed";
 
@@ -71,14 +75,7 @@ export class SoundPlayer {
   private async _prepare(source: string, volume: number): Promise<string | null> {
     let info: Gio.FileInfo;
     try {
-      if (!source.startsWith("/")) throw new Error("Expected an absolute sound path");
-      info = await Gio.File.new_for_path(source).query_info_async(
-        "standard::type,standard::size,time::modified,time::modified-usec",
-        Gio.FileQueryInfoFlags.NONE,
-        GLib.PRIORITY_DEFAULT,
-        this._cancellable,
-      );
-      if (info.get_file_type() !== Gio.FileType.REGULAR) throw new Error("Not a regular file");
+      info = await soundSourceInfo(source, this._cancellable);
       this._warnedPath = null;
     } catch {
       if (!this._cancellable.is_cancelled() && this._warnedPath !== source) {

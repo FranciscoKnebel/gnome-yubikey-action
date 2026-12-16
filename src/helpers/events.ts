@@ -59,20 +59,21 @@ export function indicatorMode(
   return showWhenIdle ? "idle" : "hidden";
 }
 
-interface TouchEventMeta {
-  readonly reason: TouchReason;
-  readonly state: TouchState;
-  readonly trigger: Exclude<TouchTriggerId, "any-start" | "any-stop">;
-}
-
-const TOUCH_EVENT_TABLE: Readonly<Record<TouchEventCode, TouchEventMeta>> = {
+const TOUCH_EVENT_TABLE = {
   GPG_1: { reason: "gpg", state: "start", trigger: "gpg-start" },
   GPG_0: { reason: "gpg", state: "stop", trigger: "gpg-stop" },
   U2F_1: { reason: "u2f", state: "start", trigger: "u2f-start" },
   U2F_0: { reason: "u2f", state: "stop", trigger: "u2f-stop" },
   MAC_1: { reason: "mac", state: "start", trigger: "mac-start" },
   MAC_0: { reason: "mac", state: "stop", trigger: "mac-stop" },
-};
+} as const satisfies Record<TouchEventCode, Omit<TouchDispatchEvent, "kind" | "code">>;
+
+export const TOUCH_START_EVENTS = TOUCH_EVENT_CODES.flatMap((code) => {
+  const meta = TOUCH_EVENT_TABLE[code];
+  return meta.state === "start" ? [{ code, ...meta }] : [];
+});
+
+export type TouchStartEvent = (typeof TOUCH_START_EVENTS)[number];
 
 const TRIGGER_ID_SET: ReadonlySet<string> = new Set(TRIGGER_IDS);
 

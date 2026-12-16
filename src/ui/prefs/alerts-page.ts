@@ -3,11 +3,12 @@ import Gio from "gi://Gio";
 import GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
 
+import { TOUCH_START_EVENTS } from "../../helpers/events.js";
 import { gettext as _ } from "../../helpers/gettext.js";
 import { logError } from "../../helpers/log.js";
 import { SoundPlayer, type PlaybackResult } from "../../helpers/sound-player.js";
 import { reasonLabel } from "../labels.js";
-import { NOTIFICATION_REASONS, notificationContent } from "../notifications.js";
+import { notificationContent } from "../notifications.js";
 import {
   bindDoubleSpinRow,
   bindEntryWithApply,
@@ -73,7 +74,7 @@ export const AlertsPreferencesPage = GObject.registerClass(
       group.add(critical);
 
       const triggers = new Adw.ExpanderRow({ title: _("Notify for") });
-      for (const reason of NOTIFICATION_REASONS) {
+      for (const { reason } of TOUCH_START_EVENTS) {
         const row = new Adw.SwitchRow({ title: reasonLabel(reason) });
         bindSetting(this._settings, `notification-on-${reason}`, row, "active", this._bindings);
         triggers.add_row(row);
@@ -97,14 +98,13 @@ export const AlertsPreferencesPage = GObject.registerClass(
 
       const sample = new Adw.ComboRow({
         title: _("Preview request"),
-        model: Gtk.StringList.new(NOTIFICATION_REASONS.map(reasonLabel)),
+        model: Gtk.StringList.new(TOUCH_START_EVENTS.map(({ reason }) => reasonLabel(reason))),
       });
       const preview = createTextRow("", "");
       const refresh = () => {
-        const content = notificationContent(
-          this._settings,
-          NOTIFICATION_REASONS[sample.selected] ?? "gpg",
-        );
+        const event = TOUCH_START_EVENTS[sample.selected];
+        if (!event) return;
+        const content = notificationContent(this._settings, event);
         preview.title = content.title;
         preview.subtitle = content.body;
       };
@@ -142,14 +142,17 @@ export const AlertsPreferencesPage = GObject.registerClass(
       });
     }
 
-    private async _playTestSound(row: Adw.ActionRow): Promise<void> {
-      if (this._destroyed) return;
+    private async _playTestSound(row: Adw.ActionRow, button: Gtk.Button): Promise<void> {
+      if (this._destroyed || !button.sensitive) return;
+      button.sensitive = false;
       row.subtitle = _("Playing test sound...");
       let result: PlaybackResult = "failed";
       try {
         result = await this._soundPlayer.play();
       } catch (error) {
         logError("failed to play test sound", error);
+      } finally {
+        if (!this._destroyed) button.sensitive = true;
       }
       if (this._destroyed) return;
       switch (result) {
@@ -219,7 +222,7 @@ export const AlertsPreferencesPage = GObject.registerClass(
       });
       testButton.connect("clicked", () => {
         applyFile();
-        void this._playTestSound(testRow);
+        void this._playTestSound(testRow, testButton);
       });
       testRow.add_suffix(testButton);
       group.add(testRow);
