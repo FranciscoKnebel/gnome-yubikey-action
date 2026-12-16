@@ -1,6 +1,7 @@
 import type Gio from "gi://Gio";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 
 import { EXTENSION_UUID } from "./constants.js";
 import type { DetectorState } from "./helpers/events.js";
@@ -47,7 +48,7 @@ export default class YubiKeyActionExtension extends Extension {
     if (generation !== this._enableGeneration || this._settings !== settings) return;
 
     try {
-      const tray = new NotificationTray();
+      const tray = new NotificationTray(MessageTray, (source) => Main.messageTray.add(source));
       this._tray = tray;
       this._notifications = new TouchNotifications(settings, (content) => tray.show(content));
       this._controller = new TouchController({

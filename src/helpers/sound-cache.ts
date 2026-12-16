@@ -6,7 +6,6 @@ import { runProcess } from "./subprocess.js";
 Gio._promisify(Gio.File.prototype, "query_info_async", "query_info_finish");
 Gio._promisify(Gio.File.prototype, "delete_async", "delete_finish");
 Gio._promisify(Gio.File.prototype, "enumerate_children_async", "enumerate_children_finish");
-Gio._promisify(Gio.File.prototype, "set_display_name_async", "set_display_name_finish");
 Gio._promisify(Gio.FileEnumerator.prototype, "next_files_async", "next_files_finish");
 Gio._promisify(Gio.FileEnumerator.prototype, "close_async", "close_finish");
 
@@ -52,19 +51,19 @@ export async function prepareDirectory(path: string, cancel: Gio.Cancellable): P
 }
 
 export async function publishCache(
-  temp: Gio.File,
+  tempPath: string,
   destination: Gio.File,
   cancel: Gio.Cancellable,
 ): Promise<boolean> {
-  const name = destination.get_basename();
-  if (!name) return false;
-  try {
-    await temp.set_display_name_async(name, priority, cancel);
-    return true;
-  } catch {
-    // Another player may have published the same key first.
-    return cached(destination, cancel);
-  }
+  const path = destination.get_path();
+  if (!path) return false;
+  // Same-directory rename replaces empty entries atomically, including on
+  // Shell 45 where the async Gio move binding is unavailable.
+  const moved = await runProcess(["/bin/mv", "-fT", "--", tempPath, path], {
+    cancellable: cancel,
+    timeoutMs: 3000,
+  });
+  return moved || (!cancel.is_cancelled() && (await cached(destination, cancel)));
 }
 
 export async function pruneCache(

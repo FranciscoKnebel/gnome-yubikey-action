@@ -5,8 +5,10 @@ import System from "system";
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
 import { SoundPlayer } from "../../dist/helpers/sound-player.js";
+import { soundCacheFileName } from "../../dist/helpers/sound.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
 import { TouchNotifications } from "../../dist/ui/notifications.js";
+import { testNotificationTray } from "./notification-tray.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -40,6 +42,7 @@ const schema = schemaSource.lookup(SCHEMA_ID, false);
 if (!schema) throw new Error(`missing schema ${SCHEMA_ID}; run npm run schema:compile first`);
 
 const settings = new Gio.Settings({ settings_schema: schema });
+testNotificationTray();
 const visible = new Set();
 let shown = 0;
 const notifications = new TouchNotifications(settings, (content) => {
@@ -110,10 +113,7 @@ addRule(
   `printf 'stop:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`,
 );
 addRule("u2f-stop", `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`);
-addRule(
-  "mac-start",
-  `echo running >> "${commandLogPath}"; (sleep 1.5; echo survived >> "${commandLogPath}") & wait`,
-);
+addRule("mac-start", `sleep 15 & echo running:$! >> "${commandLogPath}"; wait`);
 addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
 addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
 store.destroy();
@@ -132,6 +132,21 @@ while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
   GLib.usleep(20_000);
 }
 
+const info = Gio.File.new_for_path(fixture).query_info(
+  "time::modified,time::modified-usec,standard::size",
+  Gio.FileQueryInfoFlags.NONE,
+  null,
+);
+const key = soundCacheFileName(
+  fixture,
+  5,
+  info.get_attribute_uint64("time::modified"),
+  info.get_attribute_uint32("time::modified-usec"),
+  info.get_size(),
+);
+const emptyCache = GLib.build_filenamev([cacheDir, "gnome-yubikey-action", "sound", key]);
+GLib.file_set_contents(emptyCache, "");
+
 const states = [];
 const controller = new TouchController({
   settings,
@@ -142,20 +157,44 @@ const controller = new TouchController({
 });
 controller.start();
 
-const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2600, () => {
-  controller.destroy();
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600, () => {
+function readLines(path) {
+  if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return [];
+  return new TextDecoder().decode(GLib.file_get_contents(path)[1]).trim().split("\n");
+}
+
+function waitUntil(condition, message) {
+  const loop = new GLib.MainLoop(null, false);
+  const deadline = GLib.get_monotonic_time() + 5_000_000;
+  let ready = false;
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 25, () => {
+    ready = condition();
+    if (!ready && GLib.get_monotonic_time() < deadline) return GLib.SOURCE_CONTINUE;
     loop.quit();
     return GLib.SOURCE_REMOVE;
   });
-  return GLib.SOURCE_REMOVE;
-});
-loop.run();
+  loop.run();
+  assert(ready, message);
+}
 
-const [okCommands, commandBytes] = GLib.file_get_contents(commandLogPath);
-assert(okCommands, "custom command log was not written");
-const commandLines = new TextDecoder().decode(commandBytes).trim().split("\n");
+try {
+  waitUntil(() => {
+    const commands = readLines(commandLogPath);
+    return (
+      commands.filter((line) => line === "connected").length >= 2 &&
+      commands.some((line) => /^running:\d+$/.test(line)) &&
+      readLines(playerLogPath).length >= 3
+    );
+  }, "timed out waiting for reconnect, child process and third playback");
+} finally {
+  controller.destroy();
+}
+
+const commandLines = readLines(commandLogPath);
+const childPid = commandLines.find((line) => line.startsWith("running:")).split(":")[1];
+waitUntil(
+  () => !GLib.file_test(`/proc/${childPid}`, GLib.FileTest.EXISTS),
+  "command group was not stopped",
+);
 assert(
   commandLines.includes("connected"),
   `missing connected event: ${JSON.stringify(commandLines)}`,
@@ -171,10 +210,6 @@ assert(
 assert(commandLines.includes("u2f-stop"), "missing exact trigger");
 assert(commandLines.filter((line) => line === "connected").length === 2, "expected a reconnect");
 assert(
-  commandLines.includes("running") && !commandLines.includes("survived"),
-  "command group was not stopped",
-);
-assert(
   commandLines.includes("start:GPG_1:start"),
   `missing GPG start: ${JSON.stringify(commandLines)}`,
 );
@@ -183,18 +218,14 @@ assert(
   `expected one disconnect event: ${JSON.stringify(commandLines)}`,
 );
 
-const [okPlayer, playerBytes] = GLib.file_get_contents(playerLogPath);
-assert(okPlayer, "fake player was not invoked");
-const playerLines = new TextDecoder().decode(playerBytes).trim().split("\n");
+const playerLines = readLines(playerLogPath);
 assert(playerLines.length === 3, `expected three sound plays, got ${JSON.stringify(playerLines)}`);
 assert(
-  playerLines.every(
-    (line) =>
-      line.startsWith(`${cacheDir}/gnome-yubikey-action/sound/fixture-`) && line.endsWith(".wav"),
-  ),
+  playerLines.every((line) => line === emptyCache),
   `unexpected sound file: ${JSON.stringify(playerLines)}`,
 );
-const wav = GLib.file_get_contents(playerLines[0])[1];
+const wav = GLib.file_get_contents(emptyCache)[1];
+assert(wav.length > 44, "empty cache entry was not replaced");
 const samples = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
 assert(samples.getInt16(wav.length - 2, true) === 500, "expected linear gain of 5");
 

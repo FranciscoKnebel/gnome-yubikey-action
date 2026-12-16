@@ -136,7 +136,7 @@ export class SoundPlayer {
       timeoutMs: FFMPEG_TIMEOUT_MS,
       cancellable: cancel,
     });
-    const ready = converted && (await publishCache(temp, destination, cancel));
+    const ready = converted && (await publishCache(tempPath, destination, cancel));
     await temp.delete_async(GLib.PRIORITY_LOW, null).catch(() => false);
     if (!ready) {
       if (!cancel.is_cancelled())
