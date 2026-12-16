@@ -2,8 +2,12 @@ import os
 import socket
 import sys
 import time
+import wave
 
 path = sys.argv[1]
+with wave.open(sys.argv[2], "wb") as sound:
+    sound.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+    sound.writeframes(b"\x64\x00" * 800)
 try:
     os.unlink(path)
 except FileNotFoundError:
@@ -21,6 +25,12 @@ conn.sendall(b"XX")
 time.sleep(0.1)
 conn.sendall(b"XXX")
 time.sleep(0.2)
+conn.close()
+server.settimeout(8)
+conn, _ = server.accept()
+conn.sendall(b"MAC_1")
+conn.settimeout(8)
+conn.recv(1)
 conn.close()
 server.close()
 try:

@@ -13,7 +13,7 @@ import {
   type TouchReason,
 } from "../helpers/events.js";
 import { logError } from "../helpers/log.js";
-import { resolveDetectorSocketPath } from "../helpers/paths.js";
+import { isValidSocketPath, resolveDetectorSocketPath } from "../helpers/paths.js";
 import { DetectorSocketClient } from "../helpers/socket-client.js";
 import { SoundPlayer } from "../helpers/sound-player.js";
 import { shouldPlaySound, type SoundSettings } from "../helpers/sound.js";
@@ -65,6 +65,7 @@ export class TouchController {
     for (const id of this._signalIds) this._settings.disconnect(id);
     this._signalIds.length = 0;
     this._soundPlayer.destroy();
+    this._commandRunner.destroy();
     this._commandStore.destroy();
     this._watchedCommandIds.clear();
     this._rules = [];
@@ -82,8 +83,13 @@ export class TouchController {
   private _startClient(): void {
     if (this._destroyed) return;
     this._stopClient();
+    const socketPath = this._socketPath();
+    if (!isValidSocketPath(socketPath)) {
+      logError("yubikey-touch-detector requires an absolute socket path of at most 107 bytes");
+      return;
+    }
     this._client = new DetectorSocketClient({
-      socketPath: this._socketPath(),
+      socketPath,
       onEvent: (code) => this._handleTouchEvent(code),
       onConnectionChange: (connected) => this._handleConnectionChange(connected),
     });
@@ -110,6 +116,7 @@ export class TouchController {
   }
 
   private _handleTouchEvent(code: TouchEventCode): void {
+    if (this._destroyed) return;
     const event = parseTouchEventCode(code);
     if (!event) return;
 

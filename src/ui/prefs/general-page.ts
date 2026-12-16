@@ -6,7 +6,7 @@ import Gtk from "gi://Gtk?version=4.0";
 
 import { DEFAULT_INDICATOR_POSITION, DETECTOR_REPOSITORY_URL } from "../../constants.js";
 import { gettext as _ } from "../../helpers/gettext.js";
-import { resolveDetectorSocketPath } from "../../helpers/paths.js";
+import { isValidSocketPath, resolveDetectorSocketPath } from "../../helpers/paths.js";
 import {
   bindEntryWithApply,
   bindEnumCombo,
@@ -151,6 +151,13 @@ export const GeneralPreferencesPage = GObject.registerClass(
           GLib.get_user_runtime_dir(),
           GLib.get_home_dir(),
         );
+        if (!isValidSocketPath(socketPath)) {
+          statusRow.subtitle = _(
+            "Use an absolute socket path of at most 107 bytes after expanding ~/.",
+          );
+          statusIcon.icon_name = "dialog-warning-symbolic";
+          return;
+        }
         const exists = GLib.file_test(socketPath, GLib.FileTest.EXISTS);
         statusRow.subtitle = exists
           ? _("Socket file found at %s").replace("%s", socketPath)

@@ -4,11 +4,28 @@ import { describe, it } from "node:test";
 import {
   EventParser,
   dispatchForConnectionChange,
+  indicatorMode,
+  type TouchReason,
   isTriggerId,
   parseTouchEventCode,
 } from "../src/helpers/events.js";
 
 const encoder = new TextEncoder();
+
+it("keeps the indicator visible through overlapping requests and detector failure", () => {
+  const activeReasons = new Set<TouchReason>(["gpg", "mac"]);
+  const state = { connected: true, activeReasons };
+  assert.equal(indicatorMode(state, false), "waiting");
+  activeReasons.delete("mac");
+  assert.equal(indicatorMode(state, false), "waiting");
+  state.connected = false;
+  assert.equal(indicatorMode(state, false), "unavailable");
+  activeReasons.clear();
+  assert.equal(indicatorMode(state, false), "unavailable");
+  state.connected = true;
+  assert.equal(indicatorMode(state, false), "hidden");
+  assert.equal(indicatorMode(state, true), "idle");
+});
 
 describe("parseTouchEventCode", () => {
   it("maps every detector code to reason, state, and trigger", () => {

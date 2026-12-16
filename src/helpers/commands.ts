@@ -45,11 +45,14 @@ export function matchingRules(rules: readonly CommandRule[], event: DispatchEven
   });
 }
 
-export function commandEnvironment(event: DispatchEvent): Record<string, string> {
+export function commandEnvironment(
+  event: DispatchEvent,
+  trigger: TriggerId = event.trigger,
+): Record<string, string> {
   return {
     YUBIKEY_ACTION_EVENT: event.code,
     YUBIKEY_ACTION_REASON: event.reason,
     YUBIKEY_ACTION_STATE: event.state,
-    YUBIKEY_ACTION_TRIGGER: event.trigger,
+    YUBIKEY_ACTION_TRIGGER: trigger,
   };
 }

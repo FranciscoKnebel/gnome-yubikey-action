@@ -6,10 +6,16 @@ import System from "system";
 
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
-import { configureTranslations } from "../../dist/helpers/gettext.js";
-import { CommandsPreferencesPage } from "../../dist/ui/prefs/commands-page.js";
-import { GeneralPreferencesPage } from "../../dist/ui/prefs/general-page.js";
-import { SoundPreferencesPage } from "../../dist/ui/prefs/sound-page.js";
+import { PreferencesWindow } from "../../dist/preferences-window.js";
+
+function find(widget, predicate) {
+  if (predicate(widget)) return widget;
+  for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
+    const match = find(child, predicate);
+    if (match) return match;
+  }
+  return null;
+}
 
 const scriptPath = GLib.filename_from_uri(import.meta.url)[0];
 const gjsTestDir = GLib.path_get_dirname(scriptPath);
@@ -33,34 +39,55 @@ store.normalizeOrder();
 const ruleId = store.add();
 store.settingsFor(ruleId).set_string("name", "Rule & <name>");
 store.settingsFor(ruleId).set_string("command", "echo one && echo two\nprintf '%s\\n' done");
-store.destroy();
-
-const [okLanguages, languageBytes] = GLib.file_get_contents(
-  GLib.build_filenamev([repoRoot, "dist", "locale", "languages.json"]),
-);
-if (!okLanguages)
-  throw new Error("missing dist/locale/languages.json; run npm run compile:mo first");
-const languages = JSON.parse(new TextDecoder().decode(languageBytes));
+settings.set_string("language", "pt_BR");
 
 const loop = new GLib.MainLoop(null, false);
 let failure = null;
 
 void (async () => {
   try {
-    await configureTranslations(GLib.build_filenamev([repoRoot, "dist"]), "pt_BR");
     const window = new Adw.PreferencesWindow();
-    const general = new GeneralPreferencesPage(settings, languages);
-    const sound = new SoundPreferencesPage(settings);
-    const commands = new CommandsPreferencesPage(settings, GLib.build_filenamev([repoRoot, "src"]));
-    window.add(general);
-    window.add(sound);
-    window.add(commands);
-
-    const titles = [general.title, sound.title, commands.title];
-    if (JSON.stringify(titles) !== JSON.stringify(["Geral", "Som", "Comandos"])) {
-      throw new Error(`unexpected translated page titles: ${JSON.stringify(titles)}`);
+    const prefs = new PreferencesWindow(GLib.build_filenamev([repoRoot, "dist"]));
+    const loaded = prefs.populate(window, settings);
+    if (!window.get_visible_page()) throw new Error("Shell 45/46 requires a synchronous page");
+    await loaded;
+    for (const title of ["Geral", "Som", "Comandos"]) {
+      if (!find(window, (w) => w instanceof Adw.PreferencesPage && w.title === title)) {
+        throw new Error(`missing translated page: ${title}`);
+      }
     }
-    window.destroy();
+    const editor = find(window, (w) => w instanceof Gtk.TextView);
+    const button = (label) => find(window, (w) => w instanceof Gtk.Button && w.label === label);
+    const rule = store.settingsFor(ruleId);
+    rule.set_boolean("enabled", true);
+    const original = rule.get_string("command");
+    editor.buffer.text = "echo draft";
+    if (rule.get_string("command") !== original) throw new Error("draft became executable");
+    button("Descartar").emit("clicked");
+    if (editor.buffer.text !== original) throw new Error("discard did not restore the command");
+    editor.buffer.text = "echo saved\necho done";
+    button("Aplicar comando").emit("clicked");
+    if (rule.get_string("command") !== "echo saved\necho done") throw new Error("apply failed");
+    editor.buffer.text = "echo pending";
+    settings.set_string("language", "en");
+    while (window.get_visible_page()?.title !== "General") {
+      await new Promise((resolve) =>
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+          resolve();
+          return GLib.SOURCE_REMOVE;
+        }),
+      );
+    }
+    const rebuilt = find(window, (w) => w instanceof Gtk.TextView);
+    if (
+      rebuilt.buffer.text !== "echo pending" ||
+      rule.get_string("command") !== "echo saved\necho done"
+    ) {
+      throw new Error("language change lost or published the pending draft");
+    }
+    window.emit("close-request");
+    if (window.get_visible_page()) throw new Error("page still attached after cleanup");
+    store.destroy();
   } catch (error) {
     failure = error;
   } finally {

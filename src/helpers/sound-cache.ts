@@ -1,0 +1,86 @@
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+
+import { runProcess } from "./subprocess.js";
+
+Gio._promisify(Gio.File.prototype, "delete_async", "delete_finish");
+Gio._promisify(Gio.File.prototype, "enumerate_children_async", "enumerate_children_finish");
+Gio._promisify(Gio.File.prototype, "set_display_name_async", "set_display_name_finish");
+Gio._promisify(Gio.FileEnumerator.prototype, "next_files_async", "next_files_finish");
+Gio._promisify(Gio.FileEnumerator.prototype, "close_async", "close_finish");
+
+const priority = GLib.PRIORITY_LOW;
+const cacheName = /-[0-9a-f]{8}-x[\d.]+-\d+\.\d{6}-\d+\.wav$/;
+const modified = (info: Gio.FileInfo) => info.get_attribute_uint64("time::modified");
+
+export async function cached(file: Gio.File, cancel: Gio.Cancellable): Promise<boolean> {
+  try {
+    const info = await file.query_info_async(
+      "standard::type,standard::size",
+      Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+      priority,
+      cancel,
+    );
+    return info.get_file_type() === Gio.FileType.REGULAR && info.get_size() > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function prepareDirectory(path: string, cancel: Gio.Cancellable): Promise<boolean> {
+  return runProcess(["/bin/mkdir", "-p", "-m", "700", "--", path], {
+    cancellable: cancel,
+    timeoutMs: 3000,
+  });
+}
+
+export async function publishCache(
+  temp: Gio.File,
+  destination: Gio.File,
+  cancel: Gio.Cancellable,
+): Promise<boolean> {
+  const name = destination.get_basename();
+  if (!name) return false;
+  try {
+    await temp.set_display_name_async(name, priority, cancel);
+    return true;
+  } catch {
+    // Another player may have published the same key first.
+    return cached(destination, cancel);
+  }
+}
+
+export async function pruneCache(
+  directory: Gio.File,
+  current: Gio.File,
+  cancel: Gio.Cancellable,
+): Promise<void> {
+  const entries = await directory.enumerate_children_async(
+    "standard::name,standard::type,time::modified",
+    Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS,
+    priority,
+    cancel,
+  );
+  const candidates: Gio.FileInfo[] = [];
+  try {
+    while (!cancel.is_cancelled()) {
+      const batch = await entries.next_files_async(64, priority, cancel);
+      if (!batch.length) break;
+      for (const info of batch) {
+        if (info.get_file_type() !== Gio.FileType.REGULAR || !cacheName.test(info.get_name()))
+          continue;
+        if (info.get_name() !== current.get_basename()) candidates.push(info);
+      }
+    }
+  } finally {
+    await entries.close_async(priority, null);
+  }
+  candidates.sort((a, b) => modified(b) - modified(a));
+  for (const info of candidates.slice(15)) {
+    if (cancel.is_cancelled()) return;
+    await directory
+      .get_child(info.get_name())
+      .delete_async(priority, cancel)
+      .catch(() => false);
+  }
+}

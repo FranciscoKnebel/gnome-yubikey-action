@@ -7,7 +7,7 @@ import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { DEFAULT_BLINK_INTERVAL_MS } from "../constants.js";
-import type { DetectorState } from "../helpers/events.js";
+import { indicatorMode, type DetectorState } from "../helpers/events.js";
 import { gettext as _ } from "../helpers/gettext.js";
 import { formatReasons } from "./labels.js";
 
@@ -116,15 +116,16 @@ export const YubiKeyActionIndicator = GObject.registerClass(
     }
 
     private _render(): void {
-      const connected = this._state.connected;
-      const waiting = connected && this._state.activeReasons.size > 0;
-      const showWhenIdle = this._settings.get_boolean("indicator-show-when-idle");
+      const mode = indicatorMode(
+        this._state,
+        this._settings.get_boolean("indicator-show-when-idle"),
+      );
 
-      this.visible = !connected || waiting || showWhenIdle;
+      this.visible = mode !== "hidden";
       this._icon.remove_style_class_name("yubikey-action-waiting");
       this._icon.remove_style_class_name("yubikey-action-disconnected");
 
-      if (!connected) {
+      if (mode === "unavailable") {
         this._stopBlink();
         this._icon.add_style_class_name("yubikey-action-disconnected");
         this.accessible_name = _("YubiKey Action: detector unavailable");
@@ -133,7 +134,7 @@ export const YubiKeyActionIndicator = GObject.registerClass(
         return;
       }
 
-      if (waiting) {
+      if (mode === "waiting") {
         this._icon.add_style_class_name("yubikey-action-waiting");
         if (this._blinkSourceId === null) this._restartBlink();
         this.accessible_name = _("YubiKey Action: touch required");

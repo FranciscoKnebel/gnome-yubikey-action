@@ -120,6 +120,7 @@ export class DetectorSocketClient {
 
     while (this._started && !cancellable.is_cancelled()) {
       const bytes = await input.read_bytes_async(64, GLib.PRIORITY_DEFAULT, cancellable);
+      if (!this._started || cancellable.is_cancelled()) return;
       const data = bytes.get_data();
       if (!data || data.length === 0) return;
       for (const code of this._parser.push(data)) this._onEvent(code);

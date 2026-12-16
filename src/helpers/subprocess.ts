@@ -12,8 +12,6 @@ export interface ProcessOptions {
   readonly cancellable?: Gio.Cancellable;
 }
 
-const activeSubprocesses = new Set<Gio.Subprocess>();
-
 export function findExecutable(name: string): string | null {
   const path = GLib.find_program_in_path(name);
   return path && path.length > 0 ? path : null;
@@ -37,6 +35,7 @@ function createLauncher(options: ProcessOptions): Gio.SubprocessLauncher {
 export function spawnProcess(
   args: readonly string[],
   options: ProcessOptions = {},
+  active?: Set<Gio.Subprocess>,
 ): Gio.Subprocess | null {
   if (args.length === 0) return null;
   let subprocess: Gio.Subprocess;
@@ -47,11 +46,11 @@ export function spawnProcess(
     return null;
   }
 
-  activeSubprocesses.add(subprocess);
+  active?.add(subprocess);
   void subprocess
     .wait_async(null)
     .catch(() => false)
-    .finally(() => activeSubprocesses.delete(subprocess));
+    .finally(() => active?.delete(subprocess));
   return subprocess;
 }
 

@@ -28,13 +28,13 @@
     "format:check": "oxfmt --check .",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test": "npm run build:tests && node --test dist-test/tests/*.test.js",
-    "test:prefs": "npm run build && npm run schema:compile && npm run compile:mo && GSETTINGS_BACKEND=memory gjs -m tests/gjs/prefs-smoke.js",
+    "test:prefs": "npm run build && npm run schema:compile && npm run copy:assets && glib-compile-schemas --strict dist/schemas && GSETTINGS_BACKEND=memory gjs -m tests/gjs/prefs-smoke.js",
     "check:static": "npm run typecheck && npm run lint && npm run format:check && npm run check:i18n",
     "check": "npm run check:static && npm run test",
     "pack": "npm run clean && npm run build && npm run schema:compile && npm run copy:assets && glib-compile-schemas --strict dist/schemas && cd dist && zip -qr ../dist/gnome-yubikey-action@franciscoknebel.com.shell-extension.zip . -x '*.zip' && cd .. && python3 scripts/check-package.py",
     "install:local": "npm run pack && gnome-extensions install --force dist/gnome-yubikey-action@franciscoknebel.com.shell-extension.zip",
     "uninstall:local": "gnome-extensions uninstall gnome-yubikey-action@franciscoknebel.com",
-    "test:gjs": "npm run build && npm run schema:compile && GSETTINGS_BACKEND=memory gjs -m tests/gjs/runtime-smoke.js",
+    "test:gjs": "npm run build && npm run schema:compile && python3 tests/gjs/run-runtime.py",
     "check:all": "npm run check && npm run test:gjs"
   },
   "devDependencies": {

@@ -12,6 +12,8 @@ with ZipFile(package_path) as bundle:
         "metadata.json",
         "extension.js",
         "prefs.js",
+        "preferences-window.js",
+        "helpers/sound-cache.js",
         "stylesheet.css",
         "icons/yubikey-action-symbolic.svg",
         "schemas/org.gnome.shell.extensions.gnome-yubikey-action.gschema.xml",

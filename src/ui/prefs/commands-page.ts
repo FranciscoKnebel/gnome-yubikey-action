@@ -25,7 +25,12 @@ export const CommandExpanderRow = GObject.registerClass(
     declare _bindings: SettingsBinding[];
     declare _extraCleanup: (() => void)[];
 
-    override _init(settings: Gio.Settings, rule: CommandRule, onRemove: () => void) {
+    override _init(
+      settings: Gio.Settings,
+      rule: CommandRule,
+      onRemove: () => void,
+      drafts: Map<string, string>,
+    ) {
       super._init({});
       this.use_markup = false;
       this.title = rule.name || _("Unnamed command");
@@ -75,7 +80,7 @@ export const CommandExpanderRow = GObject.registerClass(
       );
       this.add_row(eventRow);
 
-      this._addCommandEditor(rule.command);
+      this._addCommandEditor(rule, drafts);
 
       this._signalIds.push(
         settings.connect("changed::name", () => {
@@ -98,7 +103,7 @@ export const CommandExpanderRow = GObject.registerClass(
       unbindSettings(this._bindings);
     }
 
-    private _addCommandEditor(command: string): void {
+    private _addCommandEditor(rule: CommandRule, drafts: Map<string, string>): void {
       const box = new Gtk.Box({
         orientation: Gtk.Orientation.VERTICAL,
         spacing: 6,
@@ -119,29 +124,41 @@ export const CommandExpanderRow = GObject.registerClass(
         monospace: true,
         accepts_tab: false,
       });
-      textView.buffer.text = command;
+      textView.buffer.text = drafts.get(rule.id) ?? rule.command;
 
-      let syncing = false;
-      const changedId = textView.buffer.connect("changed", () => {
-        if (syncing) return;
-        const value = textView.buffer.text;
-        if (this._settings.get_string("command") !== value) {
-          this._settings.set_string("command", value);
-        }
+      const actions = new Gtk.Box({ spacing: 6, halign: Gtk.Align.END });
+      const discard = new Gtk.Button({ label: _("Discard") });
+      const apply = new Gtk.Button({ label: _("Apply command") });
+      apply.add_css_class("suggested-action");
+      actions.append(discard);
+      actions.append(apply);
+      const update = () => {
+        actions.sensitive = textView.buffer.text !== this._settings.get_string("command");
+        if (actions.sensitive) drafts.set(rule.id, textView.buffer.text);
+        else drafts.delete(rule.id);
+      };
+      const reload = () => {
+        textView.buffer.text = this._settings.get_string("command");
+        update();
+      };
+      discard.connect("clicked", reload);
+      apply.connect("clicked", () => {
+        this._settings.set_string("command", textView.buffer.text);
+        update();
       });
+      const changedId = textView.buffer.connect("changed", update);
       const settingsId = this._settings.connect("changed::command", () => {
-        const value = this._settings.get_string("command");
-        if (textView.buffer.text === value) return;
-        syncing = true;
-        textView.buffer.text = value;
-        syncing = false;
+        if (actions.sensitive) update();
+        else reload();
       });
+      update();
       this._signalIds.push(settingsId);
       this._extraCleanup.push(() => textView.buffer.disconnect(changedId));
 
       scrolled.set_child(textView);
       box.append(label);
       box.append(scrolled);
+      box.append(actions);
       this.add_row(box);
     }
 
@@ -174,7 +191,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
     declare _signalIds: number[];
     declare _listBox: Gtk.ListBox | null;
 
-    override _init(settings: Gio.Settings, extensionPath: string) {
+    override _init(settings: Gio.Settings, extensionPath: string, drafts: Map<string, string>) {
       super._init({
         title: _("Commands"),
         icon_name: "utilities-terminal-symbolic",
@@ -187,7 +204,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
       this._store.normalizeOrder();
       this.connect("destroy", () => this.cleanup());
 
-      this.add(this._buildCommandsGroup());
+      this.add(this._buildCommandsGroup(drafts));
       this.add(this._buildEnvironmentGroup());
       this.add(this._buildExamplesGroup());
     }
@@ -200,7 +217,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
       this._store.destroy();
     }
 
-    private _buildCommandsGroup(): Adw.PreferencesGroup {
+    private _buildCommandsGroup(drafts: Map<string, string>): Adw.PreferencesGroup {
       const group = new Adw.PreferencesGroup({
         title: _("Custom commands"),
         description: _(
@@ -227,6 +244,10 @@ export const CommandsPreferencesPage = GObject.registerClass(
       const render = () => {
         clearListBox(listBox);
         const rules = this._store.list();
+        const ids = new Set(rules.map((rule) => rule.id));
+        for (const id of drafts.keys()) {
+          if (!ids.has(id)) drafts.delete(id);
+        }
         if (rules.length === 0) {
           listBox.append(
             new Adw.ActionRow({
@@ -242,9 +263,14 @@ export const CommandsPreferencesPage = GObject.registerClass(
         }
         for (const rule of rules) {
           listBox.append(
-            new CommandExpanderRow(this._store.settingsFor(rule.id), rule, () => {
-              this._store.remove(rule.id);
-            }),
+            new CommandExpanderRow(
+              this._store.settingsFor(rule.id),
+              rule,
+              () => {
+                this._store.remove(rule.id);
+              },
+              drafts,
+            ),
           );
         }
       };
