@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { expandHomePath, resolveDetectorSocketPath } from "../src/helpers/paths.js";
+import {
+  expandHomePath,
+  isValidSocketPath,
+  resolveDetectorSocketPath,
+} from "../src/helpers/paths.js";
+
+it("rejects relative, embedded NUL and overlong Unix socket paths by byte length", () => {
+  assert.equal(isValidSocketPath("relative.socket"), false);
+  assert.equal(isValidSocketPath("/tmp/a\0b"), false);
+  assert.equal(isValidSocketPath(`/${"é".repeat(53)}`), true);
+  assert.equal(isValidSocketPath(`/${"é".repeat(53)}a`), false);
+});
 
 describe("expandHomePath", () => {
   it("expands only leading tilde paths", () => {

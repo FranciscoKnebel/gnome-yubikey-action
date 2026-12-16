@@ -5,7 +5,7 @@ import Gtk from "gi://Gtk?version=4.0";
 
 import { gettext as _ } from "../../helpers/gettext.js";
 import { logError } from "../../helpers/log.js";
-import { SoundPlayer } from "../../helpers/sound-player.js";
+import { SoundPlayer, type PlaybackResult } from "../../helpers/sound-player.js";
 import {
   bindDoubleSpinRow,
   bindEntryWithApply,
@@ -51,16 +51,26 @@ export const SoundPreferencesPage = GObject.registerClass(
     private async _playTestSound(row: Adw.ActionRow): Promise<void> {
       if (this._destroyed) return;
       row.subtitle = _("Playing test sound...");
-      let played = false;
+      let result: PlaybackResult = "failed";
       try {
-        played = await this._soundPlayer.play();
+        result = await this._soundPlayer.play();
       } catch (error) {
         logError("failed to play test sound", error);
       }
       if (this._destroyed) return;
-      row.subtitle = played
-        ? _("Test sound played.")
-        : _("Could not play the test sound. Check the file path and the journal.");
+      switch (result) {
+        case "amplified":
+          row.subtitle = _("Test sound played.");
+          break;
+        case "original":
+          row.subtitle = _("Played the original file without amplification.");
+          break;
+        case "bell":
+          row.subtitle = _("Played the fallback bell. Check the sound file and players.");
+          break;
+        case "failed":
+          row.subtitle = _("Could not play the test sound. Check the file path and the journal.");
+      }
     }
 
     private _buildSoundGroup(): Adw.PreferencesGroup {

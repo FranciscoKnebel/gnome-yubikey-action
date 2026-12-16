@@ -50,6 +50,15 @@ export interface DetectorState {
   readonly activeReasons: ReadonlySet<TouchReason>;
 }
 
+export function indicatorMode(
+  state: DetectorState,
+  showWhenIdle: boolean,
+): "unavailable" | "waiting" | "idle" | "hidden" {
+  if (!state.connected) return "unavailable";
+  if (state.activeReasons.size) return "waiting";
+  return showWhenIdle ? "idle" : "hidden";
+}
+
 interface TouchEventMeta {
   readonly reason: TouchReason;
   readonly state: TouchState;

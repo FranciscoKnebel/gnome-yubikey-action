@@ -56,7 +56,7 @@ export function soundCacheFileName(
   }
   const dot = baseName.lastIndexOf(".");
   const stem = (dot > 0 ? baseName.slice(0, dot) : baseName).replace(/[^A-Za-z0-9._-]/g, "_");
-  const safeStem = stem || "sound";
+  const safeStem = stem.slice(0, 128) || "sound";
   const pathHash = hashString(soundFile);
   const cacheVolume = String(clampVolume(volume));
   const usec = String(Math.max(0, Math.trunc(mtimeUsec))).padStart(6, "0");

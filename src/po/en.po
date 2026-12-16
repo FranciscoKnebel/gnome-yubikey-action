@@ -22,6 +22,21 @@ msgstr "English"
 msgid "Add command"
 msgstr "Add command"
 
+msgid "Apply command"
+msgstr "Apply command"
+
+msgid "Discard"
+msgstr "Discard"
+
+msgid "Played the original file without amplification."
+msgstr "Played the original file without amplification."
+
+msgid "Played the fallback bell. Check the sound file and players."
+msgstr "Played the fallback bell. Check the sound file and players."
+
+msgid "Use an absolute socket path of at most 107 bytes after expanding ~/."
+msgstr "Use an absolute socket path of at most 107 bytes after expanding ~/."
+
 msgid "Alert sound"
 msgstr "Alert sound"
 

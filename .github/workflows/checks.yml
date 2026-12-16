@@ -32,7 +32,7 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y gettext libglib2.0-bin python3 zip gjs
+          sudo apt-get install -y gettext libglib2.0-bin python3 zip gjs ffmpeg util-linux procps
 
       - run: npm ci
 

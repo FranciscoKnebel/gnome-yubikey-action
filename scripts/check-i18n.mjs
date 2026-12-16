@@ -74,6 +74,10 @@ function parsePo(text) {
   return entries;
 }
 
+function placeholders(value) {
+  return (value.match(/%%|%(?:\d+\$)?[sdif]/g) ?? []).toSorted().join(",");
+}
+
 const sourceStrings = extractSourceStrings();
 const linguas = readFileSync(linguasPath, "utf-8")
   .split("\n")
@@ -93,6 +97,9 @@ for (const code of linguas) {
     const translated = entries.get(string);
     if (!translated) {
       console.error(`✗ ${code}.po: missing or empty translation for "${string}"`);
+      failed = true;
+    } else if (placeholders(string) !== placeholders(translated)) {
+      console.error(`✗ ${code}.po: placeholder mismatch for "${string}"`);
       failed = true;
     }
   }

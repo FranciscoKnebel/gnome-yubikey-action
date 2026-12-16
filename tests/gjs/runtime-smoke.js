@@ -11,12 +11,14 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-const testDir = GLib.dir_make_tmp("yubikey-action-gjs-test-XXXXXX");
-if (!testDir) throw new Error("failed to create temporary test directory");
+const testDir = GLib.getenv("YUBIKEY_TEST_ROOT");
+if (!testDir || GLib.get_user_cache_dir() !== testDir)
+  throw new Error("run with npm run test:gjs to isolate the cache");
 const socketPath = GLib.build_filenamev([testDir, "detector.sock"]);
 const commandLogPath = GLib.build_filenamev([testDir, "commands.log"]);
 const playerLogPath = GLib.build_filenamev([testDir, "player.log"]);
-const cacheDir = GLib.build_filenamev([testDir, "cache"]);
+const cacheDir = testDir;
+const fixture = GLib.build_filenamev([testDir, "fixture.wav"]);
 const scriptPath = GLib.filename_from_uri(import.meta.url)[0];
 const gjsTestDir = GLib.path_get_dirname(scriptPath);
 const testsDir = GLib.path_get_dirname(gjsTestDir);
@@ -25,7 +27,6 @@ const fakeBinDir = GLib.build_filenamev([gjsTestDir, "bin"]);
 const fakeDetector = GLib.build_filenamev([gjsTestDir, "fake-detector.py"]);
 
 GLib.setenv("GSETTINGS_BACKEND", "memory", true);
-GLib.setenv("XDG_CACHE_HOME", cacheDir, true);
 GLib.setenv("FAKE_PLAYER_LOG", playerLogPath, true);
 GLib.setenv("PATH", `${fakeBinDir}:${GLib.getenv("PATH") ?? "/usr/bin:/bin"}`, true);
 
@@ -40,7 +41,7 @@ if (!schema) throw new Error(`missing schema ${SCHEMA_ID}; run npm run schema:co
 const settings = new Gio.Settings({ settings_schema: schema });
 settings.set_string("detector-socket-path", socketPath);
 settings.set_boolean("sound-enabled", true);
-settings.set_string("sound-file", "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga");
+settings.set_string("sound-file", fixture);
 settings.set_double("sound-volume", 5.0);
 
 const store = new CommandStore(settings, GLib.build_filenamev([repoRoot, "src"]));
@@ -48,22 +49,32 @@ store.normalizeOrder();
 function addRule(event, command) {
   const id = store.add();
   const ruleSettings = store.settingsFor(id);
+  assert(!ruleSettings.get_boolean("enabled"), "new rule started enabled");
   ruleSettings.set_string("name", event);
   ruleSettings.set_string("event", event);
   ruleSettings.set_string("command", command);
+  ruleSettings.set_boolean("enabled", true);
 }
 addRule(
   "any-start",
   `printf 'start:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_STATE" >> "${commandLogPath}"`,
 );
-addRule("any-stop", `printf 'stop:%s\\n' "$YUBIKEY_ACTION_EVENT" >> "${commandLogPath}"`);
+addRule(
+  "any-stop",
+  `printf 'stop:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`,
+);
+addRule("u2f-stop", `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`);
+addRule(
+  "mac-start",
+  `echo running >> "${commandLogPath}"; (sleep 1.5; echo survived >> "${commandLogPath}") & wait`,
+);
 addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
 addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
 store.destroy();
 
 const python = GLib.find_program_in_path("python3") ?? "/usr/bin/python3";
 const server = Gio.Subprocess.new(
-  [python, fakeDetector, socketPath],
+  [python, fakeDetector, socketPath, fixture],
   Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
 );
 
@@ -86,9 +97,12 @@ const controller = new TouchController({
 controller.start();
 
 const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2400, () => {
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2600, () => {
   controller.destroy();
-  loop.quit();
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600, () => {
+    loop.quit();
+    return GLib.SOURCE_REMOVE;
+  });
   return GLib.SOURCE_REMOVE;
 });
 loop.run();
@@ -104,7 +118,16 @@ assert(
   commandLines.includes("start:U2F_1:start"),
   `missing U2F start: ${JSON.stringify(commandLines)}`,
 );
-assert(commandLines.includes("stop:U2F_0"), `missing U2F stop: ${JSON.stringify(commandLines)}`);
+assert(
+  commandLines.includes("stop:U2F_0:any-stop"),
+  `missing aggregate trigger: ${JSON.stringify(commandLines)}`,
+);
+assert(commandLines.includes("u2f-stop"), "missing exact trigger");
+assert(commandLines.filter((line) => line === "connected").length === 2, "expected a reconnect");
+assert(
+  commandLines.includes("running") && !commandLines.includes("survived"),
+  "command group was not stopped",
+);
 assert(
   commandLines.includes("start:GPG_1:start"),
   `missing GPG start: ${JSON.stringify(commandLines)}`,
@@ -117,20 +140,26 @@ assert(
 const [okPlayer, playerBytes] = GLib.file_get_contents(playerLogPath);
 assert(okPlayer, "fake player was not invoked");
 const playerLines = new TextDecoder().decode(playerBytes).trim().split("\n");
-assert(playerLines.length === 2, `expected two sound plays, got ${JSON.stringify(playerLines)}`);
+assert(playerLines.length === 3, `expected three sound plays, got ${JSON.stringify(playerLines)}`);
 assert(
-  playerLines.every((line) => line.includes("message-new-instant")),
+  playerLines.every(
+    (line) =>
+      line.startsWith(`${cacheDir}/gnome-yubikey-action/sound/fixture-`) && line.endsWith(".wav"),
+  ),
   `unexpected sound file: ${JSON.stringify(playerLines)}`,
 );
+const wav = GLib.file_get_contents(playerLines[0])[1];
+const samples = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+assert(samples.getInt16(wav.length - 2, true) === 500, "expected linear gain of 5");
 
 const lastState = states[states.length - 1];
 assert(
-  lastState?.connected === false,
-  `expected disconnected final state: ${JSON.stringify(states)}`,
+  lastState?.connected && lastState.reasons.includes("mac"),
+  `expected MAC after reconnect: ${JSON.stringify(states)}`,
 );
 assert(
-  lastState?.reasons.length === 0,
-  `expected no active reasons at end: ${JSON.stringify(states)}`,
+  states.some((state, i) => i > 0 && !state.connected && state.reasons.length === 0),
+  `expected no active reasons on disconnect: ${JSON.stringify(states)}`,
 );
 assert(
   states.some((state) => state.connected && state.reasons.includes("u2f")),
@@ -141,7 +170,7 @@ assert(
   `missing GPG active state: ${JSON.stringify(states)}`,
 );
 
-settings.set_string("sound-file", GLib.build_filenamev([testDir, "missing.oga"]));
+GLib.unlink(fixture);
 const fallbackPlayer = new SoundPlayer(settings);
 let fallbackPlayed = false;
 let fallbackError = null;
@@ -164,7 +193,7 @@ GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
 });
 fallbackLoop.run();
 assert(fallbackError === null, `fallback player failed: ${JSON.stringify(fallbackError)}`);
-assert(fallbackPlayed, "missing sound file did not fall back to canberra bell");
+assert(fallbackPlayed === "bell", "missing sound file did not fall back to canberra bell");
 const [okFallbackLog, fallbackBytes] = GLib.file_get_contents(playerLogPath);
 assert(okFallbackLog, "missing fallback player log");
 const fallbackLines = new TextDecoder().decode(fallbackBytes).trim().split("\n");
@@ -174,9 +203,5 @@ assert(
 );
 
 server.force_exit();
-Gio.Subprocess.new(
-  ["rm", "-rf", testDir],
-  Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
-);
 print("GJS runtime smoke test passed");
 System.exit(0);

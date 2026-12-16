@@ -86,7 +86,7 @@ export class CommandStore {
     while (!isValidCommandId(id) || existing.has(id)) id = GLib.uuid_string_random();
     const defaults: CommandValues = {
       name: "",
-      enabled: true,
+      enabled: false,
       event: DEFAULT_TRIGGER,
       command: "",
     };

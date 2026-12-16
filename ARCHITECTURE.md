@@ -9,7 +9,8 @@ src/
 ├── metadata.json                  # extension identity, schema, dependency description
 ├── constants.ts                   # UUID, schema IDs, defaults, timeouts
 ├── extension.ts                   # GNOME Shell entry point and indicator lifecycle
-├── prefs.ts                       # ExtensionPreferences window and language rebuilds
+├── prefs.ts                       # ExtensionPreferences entry point
+├── preferences-window.ts          # synchronous initial page, language rebuilds and cleanup
 ├── globals.d.ts                   # GJS ambient declarations
 ├── schemas/
 │   └── org.gnome.shell.extensions.gnome-yubikey-action.gschema.xml
@@ -28,7 +29,8 @@ src/
 │   ├── log.ts                     # prefixed logging helpers
 │   ├── subprocess.ts              # Gio.Subprocess spawn/run wrappers with reaping/timeouts
 │   ├── socket-client.ts           # Gio Unix socket client with reconnect and cancellation
-│   ├── sound-player.ts            # ffmpeg cache preparation and player fallback chain
+│   ├── sound-player.ts            # on-demand ffmpeg conversion and player fallback chain
+│   ├── sound-cache.ts             # asynchronous WAV publication and retention
 │   ├── command-store.ts           # relocatable GSettings store for command rules
 │   └── command-runner.ts          # executes matching rules through /bin/sh -c
 └── ui/
@@ -50,7 +52,7 @@ src/
 - `ui/indicator.ts` renders state and never opens the socket or executes commands.
 - `ui/prefs/*` talks to GSettings through bindings and `CommandStore`; it never imports the runtime socket client or Shell indicator.
 - `extension.ts` owns lifecycle, settings signal connections, translation loading, controller creation, and indicator mounting.
-- `prefs.ts` owns the preferences window, three pages, and page cleanup on close and language changes.
+- `preferences-window.ts` installs a page synchronously for Shell 45 and 46, then manages three translated pages and their cleanup on close and language changes.
 
 ## Event flow
 
@@ -70,6 +72,8 @@ TouchController ──► active reason set ──► onStateChange ──► Yu
 
 Socket connection changes are converted to synthetic `detector-connected` and `detector-disconnected` dispatch events. Active reasons are cleared before disconnect command dispatch. Reconnect attempts while already disconnected do not repeat the disconnect trigger.
 
+`CommandRunner` sets the trigger separately for each matching rule and tracks active `setsid` process groups until the shell exits or the controller is destroyed. New rules start disabled. The command editor only writes applied text to GSettings.
+
 ## Settings storage
 
 The main schema holds global UI, sound, indicator, and socket settings. Custom command rules use a relocatable schema so each rule has its own GSettings path under `/org/gnome/shell/extensions/gnome-yubikey-action/commands/<id>/`. `command-order` is the ordered list of rule IDs. `CommandStore` validates IDs, cleans duplicate or invalid IDs, creates GSettings instances on demand, resets removed rules, and reports per-rule changes to the runtime and preferences page.
@@ -82,5 +86,5 @@ The main schema holds global UI, sound, indicator, and socket settings. Custom c
 - `scripts/prepare-languages.mjs` compiles every `src/po/<code>.po` to `dist/locale/<code>/LC_MESSAGES/gnome-yubikey-action.mo` and writes `languages.json`.
 - `glib-compile-schemas` compiles schemas for source tests and for the packaged extension.
 - `scripts/check-package.py` validates required zip entries, metadata, version, and compiled translations.
-- `tests/gjs/runtime-smoke.js` runs the real compiled socket client, controller, command store, sound player (with a fake player and missing-file bell fallback), and reconnect/cleanup path against a fake detector socket.
-- `tests/gjs/prefs-smoke.js` constructs the three libadwaita preferences pages in Brazilian Portuguese with a multiline command rule to catch binding, markup, and widget property regressions.
+- `tests/gjs/run-runtime.py` isolates the cache before GJS starts. `runtime-smoke.js` exercises reconnection, command groups, per-rule triggers, WAV amplification and the missing-file bell fallback.
+- `tests/gjs/prefs-smoke.js` exercises the synchronous page, translated pages, multiline command drafts, language changes and cleanup.

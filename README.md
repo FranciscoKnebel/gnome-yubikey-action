@@ -44,6 +44,7 @@ The extension shows the detector status and actual resolved socket path in **Gen
 
 - GNOME Shell 45 to 51
 - `yubikey-touch-detector` in the user session
+- Custom commands: `/bin/sh`, `setsid` (util-linux) and `/bin/kill` to manage command process groups.
 - Runtime audio: `ffmpeg` for sound amplification when volume gain is greater than `1.0` (optional; without it the original file is played) and one of `paplay`, `pw-play`, or `canberra-gtk-play` to play audio. Fedora package names are `pulseaudio-utils`, `pipewire-utils`, and `libcanberra-gtk3`; use your distribution equivalents elsewhere.
 - Building and testing: Node.js 22 or newer, `glib-compile-schemas` (from `glib2` / `libglib2.0-bin`), `msgfmt` from `gettext`, `python3`, and `zip`.
 - Optional development tools: `gjs` for `npm run test:gjs` / `npm run check:all`; `gnome-extensions` CLI (bundled with GNOME Shell) for installing and enabling the extension; GTK 4 and libadwaita GIR bindings plus `xvfb` for the preferences smoke test (`gir1.2-gtk-4.0`, `gir1.2-adw-1` on Debian/Ubuntu).
@@ -98,26 +99,28 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 - **Blink interval (ms)**: 100 to 2000 ms between bright and dim phases.
 - **Required dependency**: dependency note with the upstream repository URL.
 - **Detector socket**: status check of the resolved socket path when preferences open and after changing the custom path.
-- **Custom socket path**: optional override with an apply button; a leading `~` expands to the home directory.
+- **Custom socket path**: leave empty for the default. Use an absolute path of at most 107 UTF-8 bytes after expanding `~/`. Invalid paths stop connection attempts until corrected.
 - **Display language**: follow the system locale or choose an explicit bundled language.
 
 ### Sound page
 
 - **Enable sound alert**: master switch for the built-in alert sound.
 - **Sound file**: path to an audio file; defaults to `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`.
-- **Test sound**: applies the pending sound file path, plays the file with the current gain using the same playback path as the extension, and reports success or failure in the row subtitle.
+- **Test sound**: applies the pending sound file path and reports amplified playback, original playback, the fallback bell, or failure. You can test a sound even when automatic alerts are disabled.
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
 
-When volume gain is greater than `1.0`, the extension runs `ffmpeg` to write an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The cache key includes the source file modification time and size. If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. If the configured sound file is missing or unreadable, it falls back to `canberra-gtk-play -i bell` when that player is available. Finish events never play the built-in sound.
+Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the source path hash, gain, modification time and size. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
+
+If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. If the file is unavailable or all file players fail, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
 
 ### Commands page
 
-- **Custom commands**: add, expand, enable with the in-row **Enabled** switch, edit a multiline shell command, inspect the trigger, and remove with confirmation.
+- **Custom commands**: new rules start disabled. Select the trigger, edit the multiline command, click **Apply command**, then turn on **Enabled**. **Discard** restores the saved command. Enabled rules keep running the last applied command while you edit. Disable a rule first if you also need to change its trigger.
 - **Environment variables**: reference list for the variables exposed to every command.
 - **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, detector disconnect warnings, and custom scripts, with prerequisite notes where needed.
 
-Each rule is stored in a relocatable GSettings instance with four keys:
+Each rule is stored in a relocatable GSettings instance with four keys. The table shows schema defaults. To preserve existing rules, the schema default for `enabled` remains `true`; the preferences explicitly write `false` on creation.
 
 | Key       | Type   | Default     | Description                                                               |
 | --------- | ------ | ----------- | ------------------------------------------------------------------------- |
@@ -126,7 +129,7 @@ Each rule is stored in a relocatable GSettings instance with four keys:
 | `event`   | string | `u2f-start` | Trigger identifier                                                        |
 | `command` | string | `''`        | Shell command passed to `/bin/sh -c`; empty or whitespace-only is ignored |
 
-Commands start in the user's home directory with stdin set to `/dev/null` and stdout/stderr silenced. They run asynchronously and have no timeout. Only add commands you trust: they run with your user privileges.
+Commands start in the user's home directory with stdin set to `/dev/null` and stdout/stderr silenced. They run asynchronously and have no timeout. Disabling the extension stops running command groups. Keep scripts in the foreground: detached jobs or children left behind after the shell exits are outside this lifecycle. Only add commands you trust: they run with your user privileges.
 
 ### Top-bar indicator
 
@@ -197,7 +200,7 @@ gsettings --schemadir "$SCHEMADIR" get \
 | `YUBIKEY_ACTION_EVENT`   | `GPG_1`, `GPG_0`, `U2F_1`, `U2F_0`, `MAC_1`, `MAC_0`, `DETECTOR_CONNECTED`, `DETECTOR_DISCONNECTED` |
 | `YUBIKEY_ACTION_REASON`  | `gpg`, `u2f`, `mac`, or `detector`                                                                  |
 | `YUBIKEY_ACTION_STATE`   | `start`, `stop`, `connected`, or `disconnected`                                                     |
-| `YUBIKEY_ACTION_TRIGGER` | Trigger identifier such as `u2f-start`, `any-stop`, or `detector-disconnected`                      |
+| `YUBIKEY_ACTION_TRIGGER` | The matched rule's trigger, including `any-start` or `any-stop` for aggregate rules                 |
 
 ## Command recipes
 
@@ -268,19 +271,14 @@ Other useful automation ideas:
    systemctl --user disable --now yubikey-touch-sound.service
    ```
 
-3. Restore Git's normal signing programs only if they point at an old beep wrapper:
+3. Inspect Git's signing programs and their configuration origins:
 
    ```bash
-   case "$(git config --global --get gpg.ssh.program || true)" in
-     *beep*) git config --global gpg.ssh.program /usr/bin/ssh-keygen ;;
-   esac
-
-   case "$(git config --global --get gpg.program || true)" in
-     *beep*) git config --global --unset gpg.program ;;
-   esac
+   git config --show-origin --get-all gpg.ssh.program
+   git config --show-origin --get-all gpg.program
    ```
 
-   These checks leave unrelated `gpg.ssh.program` and `gpg.program` values untouched.
+   These commands only read configuration. An unset key prints nothing. If a value exactly matches the old wrapper you installed, manually restore its previous value in the file shown. The extension does not require any Git configuration changes.
 
 4. Keep `yubikey-touch-detector.service` or its socket unit enabled. The extension only replaces the consumer of detector events.
 5. Test with a signing operation, for example `git commit --allow-empty -S -m "test"`.
@@ -288,6 +286,8 @@ Other useful automation ideas:
 The extension defaults mirror the previous setup: `message-new-instant.oga` at volume gain `5.0` for GPG, U2F, and HMAC start events, with no desktop notification.
 
 ## Development
+
+The runtime smoke test needs Python 3, `ffmpeg`, `setsid` and `/bin/kill`. It generates a temporary WAV and uses an isolated cache, fake detector and fake players.
 
 ```bash
 npm ci
