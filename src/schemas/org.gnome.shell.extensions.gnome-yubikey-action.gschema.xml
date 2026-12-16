@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.gnome-yubikey-action"
+          path="/org/gnome/shell/extensions/gnome-yubikey-action/">
+
+    <!-- Globals: interface -->
+    <key name="language" type="s">
+      <default>''</default>
+      <summary>Display language</summary>
+      <description>Language code (for example 'en' or 'pt_BR') for the extension UI. Empty string follows the system locale.</description>
+    </key>
+
+    <!-- Globals: yubikey-touch-detector dependency -->
+    <key name="detector-socket-path" type="s">
+      <default>''</default>
+      <summary>Detector socket path override</summary>
+      <description>Optional override for the yubikey-touch-detector Unix socket path. Empty uses $XDG_RUNTIME_DIR/yubikey-touch-detector.socket. A leading ~ expands to the user's home directory.</description>
+    </key>
+
+    <!-- Globals: sound alert -->
+    <key name="sound-enabled" type="b">
+      <default>true</default>
+      <summary>Sound alert enabled</summary>
+      <description>Play the configured audio file when yubikey-touch-detector reports a supported touch request start event.</description>
+    </key>
+    <key name="sound-file" type="s">
+      <default>'/usr/share/sounds/freedesktop/stereo/message-new-instant.oga'</default>
+      <summary>Sound file</summary>
+      <description>Absolute path (or ~/ path) of the audio file played for touch alerts. Uses paplay, pw-play, or canberra-gtk-play automatically; ffmpeg creates an amplified cache WAV when sound-volume is greater than 1.0.</description>
+    </key>
+    <key name="sound-volume" type="d">
+      <default>5.0</default>
+      <range min="1.0" max="10.0"/>
+      <summary>Sound volume gain</summary>
+      <description>Linear gain applied to the sound file. 1.0 plays the file unchanged, 2.0 is approximately +6 dB, and 5.0 is approximately +14 dB. Values above 1.0 require ffmpeg; without ffmpeg the original file is played.</description>
+    </key>
+    <key name="sound-on-gpg" type="b">
+      <default>true</default>
+      <summary>Play sound for GPG requests</summary>
+      <description>Play the alert when a GPG_1 event from yubikey-touch-detector starts waiting for a touch.</description>
+    </key>
+    <key name="sound-on-u2f" type="b">
+      <default>true</default>
+      <summary>Play sound for U2F/FIDO requests</summary>
+      <description>Play the alert when a U2F_1 event from yubikey-touch-detector starts waiting for a touch, such as SSH FIDO key signing or WebAuthn.</description>
+    </key>
+    <key name="sound-on-mac" type="b">
+      <default>true</default>
+      <summary>Play sound for HMAC requests</summary>
+      <description>Play the alert when a MAC_1 event from yubikey-touch-detector starts waiting for a touch.</description>
+    </key>
+
+    <!-- Globals: top bar indicator -->
+    <key name="indicator-enabled" type="b">
+      <default>true</default>
+      <summary>Top bar indicator enabled</summary>
+      <description>Show the YubiKey Action indicator in the GNOME top bar. The icon blinks while a touch is required and shows a warning state when yubikey-touch-detector is unavailable.</description>
+    </key>
+    <key name="indicator-position" type="s">
+      <choices>
+        <choice value="left"/>
+        <choice value="right"/>
+      </choices>
+      <default>'right'</default>
+      <summary>Top bar position</summary>
+      <description>Side of the GNOME top bar where the indicator appears.</description>
+    </key>
+    <key name="indicator-show-when-idle" type="b">
+      <default>true</default>
+      <summary>Show indicator when idle</summary>
+      <description>Keep the indicator visible when no touch is requested. When false, the icon appears only while a touch is required or yubikey-touch-detector is unavailable.</description>
+    </key>
+    <key name="indicator-blink-interval-ms" type="i">
+      <default>450</default>
+      <range min="100" max="2000"/>
+      <summary>Indicator blink interval</summary>
+      <description>Milliseconds between the bright and dim phases of the blinking indicator while a touch is required.</description>
+    </key>
+
+    <!-- Globals: custom commands -->
+    <key name="command-order" type="as">
+      <default>[]</default>
+      <summary>Custom command order</summary>
+      <description>Ordered list of command rule identifiers. Each identifier refers to a relocatable GSettings instance using the .command schema.</description>
+    </key>
+  </schema>
+
+  <!-- Relocatable: one instance per custom command at /org/gnome/shell/extensions/gnome-yubikey-action/commands/&lt;id&gt;/ -->
+  <schema id="org.gnome.shell.extensions.gnome-yubikey-action.command">
+    <key name="name" type="s">
+      <default>''</default>
+      <summary>Command name</summary>
+      <description>Human-readable name shown in the preferences list.</description>
+    </key>
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Command enabled</summary>
+      <description>Whether this command rule runs when its trigger matches an event.</description>
+    </key>
+    <key name="event" type="s">
+      <choices>
+        <choice value="gpg-start"/>
+        <choice value="gpg-stop"/>
+        <choice value="u2f-start"/>
+        <choice value="u2f-stop"/>
+        <choice value="mac-start"/>
+        <choice value="mac-stop"/>
+        <choice value="any-start"/>
+        <choice value="any-stop"/>
+        <choice value="detector-connected"/>
+        <choice value="detector-disconnected"/>
+      </choices>
+      <default>'u2f-start'</default>
+      <summary>Trigger event</summary>
+      <description>Event that runs this command. any-start and any-stop match every touch start or finish event; detector-connected and detector-disconnected match changes in the yubikey-touch-detector socket connection.</description>
+    </key>
+    <key name="command" type="s">
+      <default>''</default>
+      <summary>Shell command</summary>
+      <description>Command executed with `/bin/sh -c` from the user's home directory. YUBIKEY_ACTION_EVENT, YUBIKEY_ACTION_REASON, YUBIKEY_ACTION_STATE, and YUBIKEY_ACTION_TRIGGER are set in the environment. Empty commands are ignored.</description>
+    </key>
+  </schema>
+</schemalist>

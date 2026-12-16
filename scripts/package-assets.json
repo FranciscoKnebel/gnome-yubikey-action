@@ -1,0 +1,23 @@
+{
+  "resetDirectories": ["dist/icons", "dist/locale", "dist/schemas"],
+  "createDirectories": ["dist/schemas"],
+  "copy": [
+    {
+      "source": "src/metadata.json",
+      "destination": "dist/metadata.json"
+    },
+    {
+      "source": "src/stylesheet.css",
+      "destination": "dist/stylesheet.css"
+    },
+    {
+      "source": "src/icons",
+      "destination": "dist/icons"
+    },
+    {
+      "source": "src/schemas/org.gnome.shell.extensions.gnome-yubikey-action.gschema.xml",
+      "destination": "dist/schemas/org.gnome.shell.extensions.gnome-yubikey-action.gschema.xml"
+    }
+  ],
+  "remove": []
+}

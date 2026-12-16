@@ -1,1 +1,321 @@
 # gnome-yubikey-action
+
+GNOME Shell extension that reacts to `yubikey-touch-detector` touch requests with a configurable alert sound, custom shell commands, and a blinking top-bar indicator.
+
+The standalone `yubikey-touch-sound` script that played a sound from a systemd user service can be replaced by this extension. The `yubikey-touch-detector` dependency itself is still required.
+
+## Features
+
+- Listens to the `yubikey-touch-detector` Unix socket for GPG, U2F/FIDO, and HMAC touch events.
+- Plays a configurable alert sound on touch request starts.
+- Amplifies quiet sound files with `ffmpeg` and caches the result, with a linear volume gain up to `10.0`.
+- Falls back across `paplay`, `pw-play`, and `canberra-gtk-play` automatically.
+- Runs arbitrary custom shell commands on touch starts, touch finishes, and detector connection changes.
+- Shows a top-bar indicator that blinks while a touch is required, changes color per state, and exposes a status menu.
+- Provides detailed libadwaita preferences with three pages: **General**, **Sound**, and **Commands**.
+- Ships with English and Brazilian Portuguese translations.
+
+## Dependency: yubikey-touch-detector
+
+This extension does **not** talk to the YubiKey directly. It depends on [yubikey-touch-detector](https://github.com/max-baz/yubikey-touch-detector) running in the user session and publishing events on its Unix socket.
+
+Default socket path:
+
+```text
+$XDG_RUNTIME_DIR/yubikey-touch-detector.socket
+```
+
+The socket path can be overridden with the `detector-socket-path` setting in **General**. The extension logs to the GNOME Shell journal and shows a warning icon in the top bar when it cannot connect to the detector.
+
+`yubikey-touch-detector` emits fixed five-byte events:
+
+| Event   | Meaning                                     |
+| ------- | ------------------------------------------- |
+| `GPG_1` | A GPG operation started waiting for a touch |
+| `GPG_0` | A GPG operation stopped waiting for a touch |
+| `U2F_1` | A U2F/FIDO operation started waiting        |
+| `U2F_0` | A U2F/FIDO operation stopped waiting        |
+| `MAC_1` | An HMAC operation started waiting           |
+| `MAC_0` | An HMAC operation stopped waiting           |
+
+The extension shows the detector status and actual resolved socket path in **General**. See [docs/yubikey-touch-detector.md](docs/yubikey-touch-detector.md) for installation and verification instructions, including a Fedora 45 build workaround for the prebuilt binary's `libgpgme.so.11` dependency.
+
+## Requirements
+
+- GNOME Shell 45 to 51
+- `yubikey-touch-detector` in the user session
+- `ffmpeg` for sound amplification when volume gain is greater than `1.0` (optional; without it the original file is played)
+- One of `paplay` (`pulseaudio-utils`), `pw-play` (`pipewire-utils`), or `canberra-gtk-play` (`libcanberra-gtk3`) to play audio
+- Node.js 22 or newer and `glib-compile-schemas` for building from source
+- `msgfmt` from `gettext` for compiling translations and running i18n checks
+- `python3` for the package validation script
+
+## Installation
+
+### From source
+
+```bash
+git clone https://github.com/FranciscoKnebel/gnome-yubikey-action.git
+cd gnome-yubikey-action
+npm ci
+npm run pack
+npm run install:local
+gnome-extensions enable gnome-yubikey-action@franciscoknebel.com
+```
+
+If GNOME Shell does not list the new extension immediately, log out and log back in or restart the session. Open preferences with:
+
+```bash
+gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
+```
+
+### From a release zip
+
+```bash
+gnome-extensions install --force gnome-yubikey-action@franciscoknebel.com.shell-extension.zip
+gnome-extensions enable gnome-yubikey-action@franciscoknebel.com
+```
+
+## How it works
+
+1. The extension connects to the `yubikey-touch-detector` Unix socket and reassembles fixed five-byte events, even when bytes arrive in arbitrary chunks.
+2. It tracks which touch reasons are active. The top-bar indicator blinks while at least one reason is active and returns to steady when all active operations finish.
+3. On `GPG_1`, `U2F_1`, and `MAC_1` events it optionally plays the configured alert sound and runs every matching custom command rule.
+4. On `GPG_0`, `U2F_0`, and `MAC_0` events it clears that reason and runs matching finish commands.
+5. On socket connection and disconnection it emits synthetic `detector-connected` and `detector-disconnected` triggers for commands and updates the indicator warning state.
+6. If the socket disappears, the client retries silently every second and never blocks the GNOME Shell main loop.
+
+## Configuration
+
+Open the preferences window from the indicator menu (**Preferences**) or with:
+
+```bash
+gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
+```
+
+### General page
+
+- **Show indicator**: enable or hide the top-bar indicator.
+- **Show when idle**: keep the indicator visible while no touch is requested. When off, it appears only while a touch is required or the detector is unavailable.
+- **Position**: left or right side of the top bar.
+- **Blink interval (ms)**: 100 to 2000 ms between bright and dim phases.
+- **Required dependency**: link to `yubikey-touch-detector`.
+- **Detector socket**: live check of the resolved socket path with a status icon.
+- **Custom socket path**: optional override with an apply button; a leading `~` expands to the home directory.
+- **Display language**: follow the system locale or choose an explicit bundled language.
+
+### Sound page
+
+- **Enable sound alert**: master switch for the built-in alert sound.
+- **Sound file**: path to an audio file; defaults to `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`.
+- **Test sound**: play the current file with the current gain using the same playback path as the extension.
+- **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
+- **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
+
+When volume gain is greater than `1.0`, the extension runs `ffmpeg` to write an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The cache key includes the source file modification time and size. If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. Finish events never play the built-in sound.
+
+### Commands page
+
+- **Custom commands**: add, expand, enable, edit, and remove command rules.
+- **Environment variables**: reference list for the variables exposed to every command.
+- **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, and detector disconnect warnings.
+
+Each rule is stored in a relocatable GSettings instance with four keys:
+
+| Key       | Type   | Default     | Description                                                               |
+| --------- | ------ | ----------- | ------------------------------------------------------------------------- |
+| `name`    | string | `''`        | Display name in the preferences list                                      |
+| `enabled` | bool   | `true`      | Whether the rule runs                                                     |
+| `event`   | string | `u2f-start` | Trigger identifier                                                        |
+| `command` | string | `''`        | Shell command passed to `/bin/sh -c`; empty or whitespace-only is ignored |
+
+Commands start in the user's home directory with stdin set to `/dev/null` and stdout/stderr silenced. They run asynchronously and have no timeout. Only add commands you trust: they run with your user privileges.
+
+### Top-bar indicator
+
+- **Connected and idle**: steady key icon, visible if **Show when idle** is enabled.
+- **Touch required**: blinks between full and dim opacity, highlighted in amber, with the active reasons shown in the menu.
+- **Detector unavailable**: steady red warning icon and a menu hint to start `yubikey-touch-detector`.
+- Clicking opens a menu with detector status, active touch reasons, and **Preferences**.
+
+### GSettings reference
+
+Main schema: `org.gnome.shell.extensions.gnome-yubikey-action`
+
+| Key                           | Type     | Default                                                        | Description                                                                       |
+| ----------------------------- | -------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `language`                    | string   | `''`                                                           | UI language code or empty to follow the system locale                             |
+| `detector-socket-path`        | string   | `''`                                                           | Socket path override; empty uses `$XDG_RUNTIME_DIR/yubikey-touch-detector.socket` |
+| `sound-enabled`               | bool     | `true`                                                         | Play alert sound on supported touch start events                                  |
+| `sound-file`                  | string   | `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga` | Audio file path                                                                   |
+| `sound-volume`                | double   | `5.0`                                                          | Linear volume gain, range `1.0` to `10.0`                                         |
+| `sound-on-gpg`                | bool     | `true`                                                         | Play alert on `GPG_1`                                                             |
+| `sound-on-u2f`                | bool     | `true`                                                         | Play alert on `U2F_1`                                                             |
+| `sound-on-mac`                | bool     | `true`                                                         | Play alert on `MAC_1`                                                             |
+| `indicator-enabled`           | bool     | `true`                                                         | Show the top-bar indicator                                                        |
+| `indicator-position`          | string   | `'right'`                                                      | Indicator side: `left` or `right`                                                 |
+| `indicator-show-when-idle`    | bool     | `true`                                                         | Keep the indicator visible when idle                                              |
+| `indicator-blink-interval-ms` | int      | `450`                                                          | Blink interval in milliseconds, range `100` to `2000`                             |
+| `command-order`               | string[] | `[]`                                                           | Ordered command rule identifiers                                                  |
+
+Relocatable command schema: `org.gnome.shell.extensions.gnome-yubikey-action.command` at `/org/gnome/shell/extensions/gnome-yubikey-action/commands/<id>/`.
+
+You can also change values from a terminal using the bundled schema directory:
+
+```bash
+SCHEMADIR="$HOME/.local/share/gnome-shell/extensions/gnome-yubikey-action@franciscoknebel.com/schemas"
+
+gsettings --schemadir "$SCHEMADIR" set \
+  org.gnome.shell.extensions.gnome-yubikey-action sound-volume 5.0
+
+gsettings --schemadir "$SCHEMADIR" set \
+  org.gnome.shell.extensions.gnome-yubikey-action sound-file \
+  /usr/share/sounds/freedesktop/stereo/dialog-warning.oga
+
+gsettings --schemadir "$SCHEMADIR" get \
+  org.gnome.shell.extensions.gnome-yubikey-action indicator-show-when-idle
+```
+
+### Command triggers
+
+| Trigger                 | Matches                                                                 |
+| ----------------------- | ----------------------------------------------------------------------- |
+| `gpg-start`             | `GPG_1`                                                                 |
+| `gpg-stop`              | `GPG_0`                                                                 |
+| `u2f-start`             | `U2F_1`                                                                 |
+| `u2f-stop`              | `U2F_0`                                                                 |
+| `mac-start`             | `MAC_1`                                                                 |
+| `mac-stop`              | `MAC_0`                                                                 |
+| `any-start`             | Any touch start event (`GPG_1`, `U2F_1`, `MAC_1`)                       |
+| `any-stop`              | Any touch finish event (`GPG_0`, `U2F_0`, `MAC_0`)                      |
+| `detector-connected`    | Socket connection established                                           |
+| `detector-disconnected` | Socket connection lost; emitted once per connected-to-disconnected edge |
+
+`detector-connected` and `detector-disconnected` never match `any-start` or `any-stop`. When the connection drops, active touch reasons are cleared before the disconnect command runs.
+
+### Command environment
+
+| Variable                 | Values                                                                                              |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `YUBIKEY_ACTION_EVENT`   | `GPG_1`, `GPG_0`, `U2F_1`, `U2F_0`, `MAC_1`, `MAC_0`, `DETECTOR_CONNECTED`, `DETECTOR_DISCONNECTED` |
+| `YUBIKEY_ACTION_REASON`  | `gpg`, `u2f`, `mac`, or `detector`                                                                  |
+| `YUBIKEY_ACTION_STATE`   | `start`, `stop`, `connected`, or `disconnected`                                                     |
+| `YUBIKEY_ACTION_TRIGGER` | Trigger identifier such as `u2f-start`, `any-stop`, or `detector-disconnected`                      |
+
+## Command recipes
+
+These recipes are also shown in **Commands > Example commands**. Adapt paths, topics, and URLs before enabling them.
+
+Desktop notification:
+
+```sh
+notify-send -u critical "YubiKey" "Touch the security key to continue ($YUBIKEY_ACTION_REASON)"
+```
+
+Pause and resume media while waiting for a touch (use `any-start` and `any-stop` rules respectively; resuming assumes media was playing):
+
+```sh
+playerctl pause
+playerctl play
+```
+
+Append an audit line for every touch start or finish:
+
+```sh
+mkdir -p ~/.local/state && printf '%s %s\n' "$(date -Is)" "$YUBIKEY_ACTION_EVENT" >> ~/.local/state/yubikey-action.log
+```
+
+Send a push notification with ntfy:
+
+```sh
+curl -fsS -d "YubiKey touch: $YUBIKEY_ACTION_EVENT" https://ntfy.sh/your-topic
+```
+
+Call a Home Assistant webhook or another local HTTP endpoint:
+
+```sh
+curl -fsS -X POST -H 'Content-Type: application/json' -d '{"state":"on"}' http://homeassistant.local:8123/api/webhook/your-webhook-id
+```
+
+Play a different sound for U2F/FIDO events while the built-in sound handles GPG:
+
+```sh
+paplay ~/sounds/u2f.oga
+```
+
+Warn when `yubikey-touch-detector` itself disconnects:
+
+```sh
+notify-send -u critical "YubiKey Action" "yubikey-touch-detector disconnected"
+```
+
+Run a more complex script that receives the event context as arguments:
+
+```sh
+~/bin/on-yubikey-touch "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER"
+```
+
+Other useful automation ideas:
+
+- Smart light or desk indicator on start, restored on finish.
+- Pause a recording or stream while the key waits for a touch.
+- Send a message to a phone before a long-running signing operation.
+- Log detector disconnects to a monitoring endpoint.
+
+## Replacing the standalone sound script
+
+1. Install and enable this extension.
+2. Disable the old sound service so the bell does not play twice:
+
+   ```bash
+   systemctl --user disable --now yubikey-touch-sound.service
+   ```
+
+3. Restore Git's normal signing programs if you previously pointed them at beep wrappers:
+
+   ```bash
+   git config --global --get gpg.ssh.program
+   git config --global gpg.ssh.program /usr/bin/ssh-keygen
+   git config --global --unset gpg.program  # only if it points to an old wrapper
+   ```
+
+4. Keep `yubikey-touch-detector.service` or its socket unit enabled. The extension only replaces the consumer of detector events.
+5. Test with a signing operation, for example `git commit --allow-empty -S -m "test"`.
+
+The extension defaults mirror the previous setup: `message-new-instant.oga` at volume gain `5.0` for GPG, U2F, and HMAC start events, with no desktop notification.
+
+## Development
+
+```bash
+npm ci
+npm run check          # typecheck, lint, formatting, i18n, Node tests
+npm run test:gjs       # GJS runtime smoke test with fake detector and player
+npm run pack           # build, compile schemas and translations, validate zip
+npm run check:all      # check + GJS smoke test
+```
+
+Useful individual commands:
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check
+npm run format
+npm run test
+npm run check:i18n
+npm run schema:compile
+npm run build
+```
+
+Source layout and module responsibilities are documented in [ARCHITECTURE.md](ARCHITECTURE.md). Domain terms are listed in [CONTEXT.md](CONTEXT.md).
+
+## Security and privacy
+
+- The extension reads local `yubikey-touch-detector` events only. It does not access the YubiKey, store credentials, or make network requests on its own.
+- Custom commands are arbitrary shell code configured by the user and run with the user's privileges. The extension only executes rules marked enabled with a non-empty command.
+- Command output is discarded; redirect to a file or use a logger inside the command if you need diagnostics.
+- The socket path is local to the user runtime directory unless overridden.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

@@ -1,0 +1,11 @@
+.yubikey-action-waiting {
+  color: #f6d32d;
+}
+
+.yubikey-action-disconnected {
+  color: #e01b24;
+}
+
+.yubikey-action-example-command {
+  font-family: monospace;
+}

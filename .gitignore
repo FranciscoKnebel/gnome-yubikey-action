@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-test/
+*.zip
+src/schemas/gschemas.compiled
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Logs
+*.log
+
+# Local environment
+.env
+.env.local
+
+# Local git worktrees
+.worktrees/
