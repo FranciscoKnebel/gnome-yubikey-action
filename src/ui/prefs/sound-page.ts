@@ -10,6 +10,7 @@ import {
   bindDoubleSpinRow,
   bindEntryWithApply,
   bindSetting,
+  createTextRow,
   unbindSettings,
   type SettingsBinding,
 } from "./shared.js";
@@ -20,6 +21,7 @@ export const SoundPreferencesPage = GObject.registerClass(
     declare _soundPlayer: SoundPlayer;
     declare _signalIds: number[];
     declare _bindings: SettingsBinding[];
+    declare _destroyed: boolean;
 
     override _init(settings: Gio.Settings) {
       super._init({
@@ -30,6 +32,7 @@ export const SoundPreferencesPage = GObject.registerClass(
       this._settings = settings;
       this._signalIds = [];
       this._bindings = [];
+      this._destroyed = false;
       this._soundPlayer = new SoundPlayer(settings);
       this.connect("destroy", () => this.cleanup());
 
@@ -38,17 +41,33 @@ export const SoundPreferencesPage = GObject.registerClass(
     }
 
     cleanup(): void {
+      this._destroyed = true;
       for (const id of this._signalIds) this._settings.disconnect(id);
       this._signalIds.length = 0;
       unbindSettings(this._bindings);
       this._soundPlayer.destroy();
     }
 
+    private async _playTestSound(row: Adw.ActionRow): Promise<void> {
+      if (this._destroyed) return;
+      row.subtitle = _("Playing test sound...");
+      let played = false;
+      try {
+        played = await this._soundPlayer.play();
+      } catch (error) {
+        logError("failed to play test sound", error);
+      }
+      if (this._destroyed) return;
+      row.subtitle = played
+        ? _("Test sound played.")
+        : _("Could not play the test sound. Check the file path and the journal.");
+    }
+
     private _buildSoundGroup(): Adw.PreferencesGroup {
       const group = new Adw.PreferencesGroup({
         title: _("Alert sound"),
         description: _(
-          "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order. ffmpeg builds a cached amplified WAV when volume gain is above 1.0.",
+          "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order, and falls back to the canberra bell when the configured file is unavailable. ffmpeg builds a cached amplified WAV when volume gain is above 1.0.",
         ),
       });
 
@@ -64,21 +83,20 @@ export const SoundPreferencesPage = GObject.registerClass(
         text: this._settings.get_string("sound-file"),
         show_apply_button: true,
       });
-      bindEntryWithApply(this._settings, "sound-file", fileRow, this._signalIds);
+      const applyFile = bindEntryWithApply(this._settings, "sound-file", fileRow, this._signalIds);
       group.add(fileRow);
 
-      const testRow = new Adw.ActionRow({
-        title: _("Test sound"),
-        subtitle: _("Play the configured file with its current volume."),
-      });
+      const testRow = createTextRow(
+        _("Test sound"),
+        _("Play the configured file with its current volume."),
+      );
       const testButton = new Gtk.Button({
         label: _("Play"),
         valign: Gtk.Align.CENTER,
       });
       testButton.connect("clicked", () => {
-        void this._soundPlayer.play().catch((error: unknown) => {
-          logError("failed to play test sound", error);
-        });
+        applyFile();
+        void this._playTestSound(testRow);
       });
       testRow.add_suffix(testButton);
       group.add(testRow);

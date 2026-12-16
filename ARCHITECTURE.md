@@ -15,7 +15,7 @@ src/
 │   └── org.gnome.shell.extensions.gnome-yubikey-action.gschema.xml
 ├── icons/
 │   └── yubikey-action-symbolic.svg
-├── stylesheet.css                 # indicator state colors and example styling
+├── stylesheet.css                 # indicator state colors
 ├── runtime/
 │   └── touch-controller.ts        # detector socket -> state, sound, and command dispatch
 ├── helpers/
@@ -82,4 +82,5 @@ The main schema holds global UI, sound, indicator, and socket settings. Custom c
 - `scripts/prepare-languages.mjs` compiles every `src/po/<code>.po` to `dist/locale/<code>/LC_MESSAGES/gnome-yubikey-action.mo` and writes `languages.json`.
 - `glib-compile-schemas` compiles schemas for source tests and for the packaged extension.
 - `scripts/check-package.py` validates required zip entries, metadata, version, and compiled translations.
-- `tests/gjs/runtime-smoke.js` runs the real compiled socket client, controller, command store, sound player (with a fake player), and reconnect/cleanup path against a fake detector socket.
+- `tests/gjs/runtime-smoke.js` runs the real compiled socket client, controller, command store, sound player (with a fake player and missing-file bell fallback), and reconnect/cleanup path against a fake detector socket.
+- `tests/gjs/prefs-smoke.js` constructs the three libadwaita preferences pages in Brazilian Portuguese with a multiline command rule to catch binding, markup, and widget property regressions.

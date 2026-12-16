@@ -4,6 +4,7 @@ import System from "system";
 
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
+import { SoundPlayer } from "../../dist/helpers/sound-player.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
 
 function assert(condition, message) {
@@ -138,6 +139,38 @@ assert(
 assert(
   states.some((state) => state.connected && state.reasons.includes("gpg")),
   `missing GPG active state: ${JSON.stringify(states)}`,
+);
+
+settings.set_string("sound-file", GLib.build_filenamev([testDir, "missing.oga"]));
+const fallbackPlayer = new SoundPlayer(settings);
+let fallbackPlayed = false;
+let fallbackError = null;
+const fallbackLoop = new GLib.MainLoop(null, false);
+void fallbackPlayer
+  .play()
+  .then((played) => {
+    fallbackPlayed = played;
+  })
+  .catch((error) => {
+    fallbackError = error;
+  })
+  .finally(() => {
+    fallbackPlayer.destroy();
+    fallbackLoop.quit();
+  });
+GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
+  fallbackLoop.quit();
+  return GLib.SOURCE_REMOVE;
+});
+fallbackLoop.run();
+assert(fallbackError === null, `fallback player failed: ${JSON.stringify(fallbackError)}`);
+assert(fallbackPlayed, "missing sound file did not fall back to canberra bell");
+const [okFallbackLog, fallbackBytes] = GLib.file_get_contents(playerLogPath);
+assert(okFallbackLog, "missing fallback player log");
+const fallbackLines = new TextDecoder().decode(fallbackBytes).trim().split("\n");
+assert(
+  fallbackLines.some((line) => line.startsWith("canberra -i bell")),
+  `missing fallback bell invocation: ${JSON.stringify(fallbackLines)}`,
 );
 
 server.force_exit();

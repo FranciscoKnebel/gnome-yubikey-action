@@ -26,7 +26,7 @@
     <key name="sound-file" type="s">
       <default>'/usr/share/sounds/freedesktop/stereo/message-new-instant.oga'</default>
       <summary>Sound file</summary>
-      <description>Absolute path (or ~/ path) of the audio file played for touch alerts. Uses paplay, pw-play, or canberra-gtk-play automatically; ffmpeg creates an amplified cache WAV when sound-volume is greater than 1.0.</description>
+      <description>Absolute path (or ~/ path) of the audio file played for touch alerts. Uses paplay, pw-play, or canberra-gtk-play automatically; ffmpeg creates an amplified cache WAV when sound-volume is greater than 1.0. When the file is missing or unreadable, the extension falls back to canberra-gtk-play -i bell if canberra-gtk-play is installed.</description>
     </key>
     <key name="sound-volume" type="d">
       <default>5.0</default>

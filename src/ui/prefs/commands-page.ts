@@ -25,11 +25,10 @@ export const CommandExpanderRow = GObject.registerClass(
     declare _settings: Gio.Settings;
     declare _signalIds: number[];
     declare _bindings: SettingsBinding[];
+    declare _extraCleanup: (() => void)[];
 
     override _init(settings: Gio.Settings, rule: CommandRule, onRemove: () => void) {
-      super._init({
-        show_enable_switch: true,
-      });
+      super._init({});
       this.use_markup = false;
       this.title = rule.name || _("Unnamed command");
       this.subtitle = triggerLabel(rule.event);
@@ -37,8 +36,7 @@ export const CommandExpanderRow = GObject.registerClass(
       this._settings = settings;
       this._signalIds = [];
       this._bindings = [];
-
-      bindSetting(settings, "enabled", this, "enable-expansion", this._bindings);
+      this._extraCleanup = [];
 
       const removeButton = new Gtk.Button({
         icon_name: "user-trash-symbolic",
@@ -46,7 +44,7 @@ export const CommandExpanderRow = GObject.registerClass(
         tooltip_text: _("Remove command"),
       });
       removeButton.add_css_class("flat");
-      removeButton.connect("clicked", onRemove);
+      removeButton.connect("clicked", () => this._confirmRemove(onRemove));
       this.add_suffix(removeButton);
 
       const nameRow = new Adw.EntryRow({
@@ -55,6 +53,13 @@ export const CommandExpanderRow = GObject.registerClass(
       });
       bindSetting(settings, "name", nameRow, "text", this._bindings);
       this.add_row(nameRow);
+
+      const enabledRow = new Adw.SwitchRow({
+        title: _("Enabled"),
+        subtitle: _("Run this command when its trigger matches."),
+      });
+      bindSetting(settings, "enabled", enabledRow, "active", this._bindings);
+      this.add_row(enabledRow);
 
       const eventRow = new Adw.ComboRow({
         title: _("Trigger"),
@@ -72,12 +77,7 @@ export const CommandExpanderRow = GObject.registerClass(
       );
       this.add_row(eventRow);
 
-      const commandRow = new Adw.EntryRow({
-        title: _("Command"),
-        text: rule.command,
-      });
-      bindSetting(settings, "command", commandRow, "text", this._bindings);
-      this.add_row(commandRow);
+      this._addCommandEditor(rule.command);
 
       this._signalIds.push(
         settings.connect("changed::name", () => {
@@ -93,9 +93,78 @@ export const CommandExpanderRow = GObject.registerClass(
     }
 
     cleanup(): void {
+      for (const cleanup of this._extraCleanup) cleanup();
+      this._extraCleanup.length = 0;
       for (const id of this._signalIds) this._settings.disconnect(id);
       this._signalIds.length = 0;
       unbindSettings(this._bindings);
+    }
+
+    private _addCommandEditor(command: string): void {
+      const box = new Gtk.Box({
+        orientation: Gtk.Orientation.VERTICAL,
+        spacing: 6,
+        margin_top: 6,
+        margin_bottom: 6,
+        margin_start: 12,
+        margin_end: 12,
+      });
+      const label = new Gtk.Label({ label: _("Command"), xalign: 0 });
+      const scrolled = new Gtk.ScrolledWindow({
+        has_frame: true,
+        min_content_height: 90,
+        max_content_height: 180,
+        hexpand: true,
+      });
+      const textView = new Gtk.TextView({
+        wrap_mode: Gtk.WrapMode.WORD_CHAR,
+        monospace: true,
+        accepts_tab: false,
+      });
+      textView.buffer.text = command;
+
+      let syncing = false;
+      const changedId = textView.buffer.connect("changed", () => {
+        if (syncing) return;
+        const value = textView.buffer.text;
+        if (this._settings.get_string("command") !== value) {
+          this._settings.set_string("command", value);
+        }
+      });
+      const settingsId = this._settings.connect("changed::command", () => {
+        const value = this._settings.get_string("command");
+        if (textView.buffer.text === value) return;
+        syncing = true;
+        textView.buffer.text = value;
+        syncing = false;
+      });
+      this._signalIds.push(settingsId);
+      this._extraCleanup.push(() => textView.buffer.disconnect(changedId));
+
+      scrolled.set_child(textView);
+      box.append(label);
+      box.append(scrolled);
+      this.add_row(box);
+    }
+
+    private _confirmRemove(onRemove: () => void): void {
+      const root = this.get_root();
+      const parent = root instanceof Gtk.Window ? root : null;
+      const dialog = Adw.MessageDialog.new(
+        parent,
+        _("Remove command?"),
+        _("This custom command will be deleted. This cannot be undone."),
+      );
+      dialog.add_response("cancel", _("Cancel"));
+      dialog.add_response("remove", _("Remove"));
+      dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE);
+      dialog.set_default_response("cancel");
+      dialog.set_close_response("cancel");
+      dialog.connect("response", (_dialog: Adw.MessageDialog, response: string) => {
+        if (response === "remove") onRemove();
+        dialog.destroy();
+      });
+      dialog.present();
     }
   },
 );
@@ -216,12 +285,14 @@ export const CommandsPreferencesPage = GObject.registerClass(
       const group = new Adw.PreferencesGroup({
         title: _("Example commands"),
         description: _(
-          "Copy any recipe into a custom command above. Adapt paths, topics, and URLs before enabling them.",
+          "Copy any example into a custom command above. Adapt paths, topics, and URLs before enabling them.",
         ),
       });
 
       for (const example of commandExamples()) {
-        group.add(createTextRow(example.title, `${example.trigger}: ${example.command}`));
+        const subtitleParts = [`${example.trigger}: ${example.command}`];
+        if (example.note) subtitleParts.push(example.note);
+        group.add(createTextRow(example.title, subtitleParts.join("\n")));
       }
       return group;
     }

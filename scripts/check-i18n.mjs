@@ -100,7 +100,10 @@ for (const code of linguas) {
     console.error(`✗ ${code}.po: missing Language Sentinel "${languageSentinel}"`);
     failed = true;
   }
-  if (spawnSync("msgfmt", ["--version"], { encoding: "utf-8" }).status === 0) {
+  if (spawnSync("msgfmt", ["--version"], { encoding: "utf-8" }).status !== 0) {
+    console.error("✗ msgfmt not found; install gettext to validate translation catalogs");
+    failed = true;
+  } else {
     const result = spawnSync(
       "msgfmt",
       ["--check", "--check-format", "-o", "/dev/null", "--", path],

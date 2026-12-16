@@ -37,6 +37,9 @@ msgstr "Intervalo de piscar (ms)"
 msgid "Call a webhook on start"
 msgstr "Chamar um webhook ao iniciar"
 
+msgid "Cancel"
+msgstr "Cancelar"
+
 msgid "Choose an explicit language or follow the system locale."
 msgstr "Escolha um idioma explícito ou siga o idioma do sistema."
 
@@ -49,8 +52,14 @@ msgstr "Comandos"
 msgid "Control the YubiKey Action indicator in the GNOME top bar. The icon blinks while a touch is required."
 msgstr "Controle o indicador do YubiKey Action na barra superior do GNOME. O ícone pisca enquanto um toque é necessário."
 
-msgid "Copy any recipe into a custom command above. Adapt paths, topics, and URLs before enabling them."
-msgstr "Copie qualquer receita para um comando personalizado acima. Ajuste caminhos, tópicos e URLs antes de ativá-los."
+msgid "Copy any example into a custom command above. Adapt paths, topics, and URLs before enabling them."
+msgstr "Copie qualquer exemplo para um comando personalizado acima. Ajuste caminhos, tópicos e URLs antes de ativá-los."
+
+msgid "Could not play the test sound. Check the file path and the journal."
+msgstr "Não foi possível reproduzir o som de teste. Verifique o caminho do arquivo e o journal."
+
+msgid "Create the script and make it executable first."
+msgstr "Crie o script e torne-o executável primeiro."
 
 msgid "Custom commands"
 msgstr "Comandos personalizados"
@@ -87,6 +96,9 @@ msgstr "Exibir o indicador do YubiKey Action na barra superior."
 
 msgid "Enable sound alert"
 msgstr "Ativar alerta sonoro"
+
+msgid "Enabled"
+msgstr "Ativado"
 
 msgid "Environment variables"
 msgstr "Variáveis de ambiente"
@@ -161,10 +173,16 @@ msgid "Name"
 msgstr "Nome"
 
 msgid "No custom commands yet"
-msgstr "Nenhum comando personalizado ainda"
+msgstr "Nenhum comando personalizado configurado"
 
 msgid "No touch request active"
 msgstr "Nenhuma solicitação de toque ativa"
+
+msgid "Only use this if your player was paused by the start rule; playerctl play can start playback from an idle player."
+msgstr "Use somente se o reprodutor foi pausado pela regra de início; playerctl play pode iniciar a reprodução de um reprodutor inativo."
+
+msgid "Open project"
+msgstr "Abrir projeto"
 
 msgid "Pause media while waiting"
 msgstr "Pausar mídia enquanto aguarda"
@@ -178,8 +196,8 @@ msgstr "Reproduzir um som diferente para U2F"
 msgid "Play alert for"
 msgstr "Reproduzir alerta para"
 
-msgid "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order. ffmpeg builds a cached amplified WAV when volume gain is above 1.0."
-msgstr "Reproduz um sinal sonoro quando o yubikey-touch-detector informa que um toque é necessário. A extensão tenta paplay, pw-play e canberra-gtk-play nessa ordem. O ffmpeg gera um WAV amplificado em cache quando o ganho de volume é maior que 1,0."
+msgid "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order, and falls back to the canberra bell when the configured file is unavailable. ffmpeg builds a cached amplified WAV when volume gain is above 1.0."
+msgstr "Reproduz um sinal sonoro quando o yubikey-touch-detector informa que um toque é necessário. A extensão tenta paplay, pw-play e canberra-gtk-play nessa ordem e usa o sino do canberra quando o arquivo configurado está indisponível. O ffmpeg gera um WAV amplificado em cache quando o ganho de volume é maior que 1,0."
 
 msgid "Play the configured file with its current volume."
 msgstr "Reproduzir o arquivo configurado com o volume atual."
@@ -187,17 +205,35 @@ msgstr "Reproduzir o arquivo configurado com o volume atual."
 msgid "Play the configured sound when a supported touch request starts."
 msgstr "Reproduzir o som configurado quando uma solicitação de toque compatível começa."
 
+msgid "Playing test sound..."
+msgstr "Reproduzindo som de teste..."
+
 msgid "Position"
 msgstr "Posição"
 
 msgid "Preferences"
 msgstr "Preferências"
 
+msgid "Remove"
+msgstr "Remover"
+
 msgid "Remove command"
 msgstr "Remover comando"
 
+msgid "Remove command?"
+msgstr "Remover comando?"
+
+msgid "Replace the topic URL before enabling."
+msgstr "Substitua a URL do tópico antes de ativar."
+
+msgid "Replace the webhook URL before enabling."
+msgstr "Substitua a URL do webhook antes de ativar."
+
 msgid "Required dependency"
 msgstr "Dependência necessária"
+
+msgid "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
+msgstr "Requer paplay. Desative o alerta U2F integrado em Som para evitar sons sobrepostos."
 
 msgid "Resume media afterward"
 msgstr "Retomar a mídia depois"
@@ -211,6 +247,9 @@ msgstr "Executar um script personalizado"
 msgid "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
 msgstr "Executa comandos de shell com /bin/sh -c a partir do seu diretório pessoal quando o yubikey-touch-detector informa solicitações de toque ou mudanças de conexão. Os comandos são executados com os privilégios do seu usuário; adicione apenas comandos confiáveis. Comandos vazios são ignorados."
 
+msgid "Run this command when its trigger matches."
+msgstr "Executa este comando quando o gatilho corresponder."
+
 msgid "Select which touch request start events play the built-in sound. Finish events never play the sound; use a custom command for those."
 msgstr "Selecione quais eventos de início de solicitação de toque reproduzem o som integrado. Eventos de término nunca reproduzem o som; use um comando personalizado para esses casos."
 
@@ -221,16 +260,16 @@ msgid "Show indicator"
 msgstr "Mostrar indicador"
 
 msgid "Show when idle"
-msgstr "Mostrar quando ocioso"
+msgstr "Mostrar quando inativo"
 
 msgid "Side of the top bar where the indicator appears."
 msgstr "Lado da barra superior onde o indicador aparece."
 
-msgid "Socket found at %s"
-msgstr "Socket encontrado em %s"
+msgid "Socket file found at %s"
+msgstr "Arquivo de socket encontrado em %s"
 
-msgid "Socket not found at %s. Start yubikey-touch-detector or set a custom socket path below."
-msgstr "Socket não encontrado em %s. Inicie o yubikey-touch-detector ou defina um caminho personalizado abaixo."
+msgid "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
+msgstr "Arquivo de socket não encontrado em %s. Inicie o yubikey-touch-detector ou defina um caminho personalizado abaixo."
 
 msgid "Sound"
 msgstr "Som"
@@ -242,7 +281,13 @@ msgid "Start yubikey-touch-detector to receive touch events"
 msgstr "Inicie o yubikey-touch-detector para receber eventos de toque"
 
 msgid "Test sound"
-msgstr "Testar som"
+msgstr "Som de teste"
+
+msgid "Test sound played."
+msgstr "Som de teste reproduzido."
+
+msgid "This custom command will be deleted. This cannot be undone."
+msgstr "Este comando personalizado será excluído. Isso não pode ser desfeito."
 
 msgid "Top bar indicator"
 msgstr "Indicador da barra superior"

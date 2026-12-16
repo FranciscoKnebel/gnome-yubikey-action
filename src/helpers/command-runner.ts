@@ -10,7 +10,7 @@ export class CommandRunner {
     const matching = matchingRules(rules, event);
     if (matching.length === 0) return;
 
-    const shell = GLib.find_program_in_path("sh") ?? "/bin/sh";
+    const shell = "/bin/sh";
     const cwd = GLib.get_home_dir();
     const env = commandEnvironment(event);
 

@@ -35,6 +35,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
     declare _languages: LanguageEntry[];
     declare _signalIds: number[];
     declare _bindings: SettingsBinding[];
+    declare _statusIntervalId: number | null;
 
     override _init(settings: Gio.Settings, languages: LanguageEntry[]) {
       super._init({
@@ -46,6 +47,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
       this._languages = languages;
       this._signalIds = [];
       this._bindings = [];
+      this._statusIntervalId = null;
       this.connect("destroy", () => this.cleanup());
 
       this.add(this._buildIndicatorGroup());
@@ -56,6 +58,10 @@ export const GeneralPreferencesPage = GObject.registerClass(
     cleanup(): void {
       for (const id of this._signalIds) this._settings.disconnect(id);
       this._signalIds.length = 0;
+      if (this._statusIntervalId !== null) {
+        GLib.Source.remove(this._statusIntervalId);
+        this._statusIntervalId = null;
+      }
       unbindSettings(this._bindings);
     }
 
@@ -126,6 +132,12 @@ export const GeneralPreferencesPage = GObject.registerClass(
         _("Required dependency"),
         _("yubikey-touch-detector: %s").replace("%s", DETECTOR_REPOSITORY_URL),
       );
+      const projectButton = new Gtk.LinkButton({
+        uri: DETECTOR_REPOSITORY_URL,
+        label: _("Open project"),
+        valign: Gtk.Align.CENTER,
+      });
+      dependencyRow.add_suffix(projectButton);
       group.add(dependencyRow);
 
       const statusRow = createTextRow(_("Detector socket"), "");
@@ -141,14 +153,18 @@ export const GeneralPreferencesPage = GObject.registerClass(
         );
         const exists = GLib.file_test(socketPath, GLib.FileTest.EXISTS);
         statusRow.subtitle = exists
-          ? _("Socket found at %s").replace("%s", socketPath)
+          ? _("Socket file found at %s").replace("%s", socketPath)
           : _(
-              "Socket not found at %s. Start yubikey-touch-detector or set a custom socket path below.",
+              "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below.",
             ).replace("%s", socketPath);
         statusIcon.icon_name = exists ? "emblem-ok-symbolic" : "dialog-warning-symbolic";
       };
       refreshStatus();
       this._signalIds.push(this._settings.connect("changed::detector-socket-path", refreshStatus));
+      this._statusIntervalId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+        refreshStatus();
+        return GLib.SOURCE_CONTINUE;
+      });
 
       const socketEntry = new Adw.EntryRow({
         title: _("Custom socket path"),

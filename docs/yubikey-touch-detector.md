@@ -91,7 +91,7 @@ systemctl --user status yubikey-touch-detector.service yubikey-touch-detector.so
 journalctl --user -u yubikey-touch-detector.service -f
 ```
 
-Trigger a touch request, for example with `git commit -S` on a repository that uses a FIDO SSH key, or with a GPG secret key stored on a smartcard. In the extension's **General** page the **Detector socket** row should show **Socket found**, and the top-bar indicator should blink while the key waits for a touch.
+Trigger a touch request, for example with `git commit -S` on a repository that uses a FIDO SSH key, or with a GPG secret key stored on a smartcard. In the extension's **General** page the **Detector socket** row should show **Socket file found** (refreshed every two seconds while preferences are open), and the top-bar indicator should blink while the key waits for a touch. A stale socket file can still show as found; the indicator warning state reflects whether the connection is actually alive.
 
 If the detector is unavailable, check the GNOME Shell log for the extension prefix:
 

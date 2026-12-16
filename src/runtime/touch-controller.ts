@@ -98,9 +98,14 @@ export class TouchController {
 
   private _restartClient(): void {
     if (this._destroyed) return;
+    const wasConnected = this._connected;
     this._stopClient();
     this._activeReasons.clear();
-    this._notifyState();
+    if (wasConnected) {
+      this._handleConnectionChange(false);
+    } else {
+      this._notifyState();
+    }
     this._startClient();
   }
 

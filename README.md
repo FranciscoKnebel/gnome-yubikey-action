@@ -9,7 +9,7 @@ The standalone `yubikey-touch-sound` script that played a sound from a systemd u
 - Listens to the `yubikey-touch-detector` Unix socket for GPG, U2F/FIDO, and HMAC touch events.
 - Plays a configurable alert sound on touch request starts.
 - Amplifies quiet sound files with `ffmpeg` and caches the result, with a linear volume gain up to `10.0`.
-- Falls back across `paplay`, `pw-play`, and `canberra-gtk-play` automatically.
+- Falls back across `paplay`, `pw-play`, and `canberra-gtk-play` automatically, and uses the canberra bell when the configured file is unavailable.
 - Runs arbitrary custom shell commands on touch starts, touch finishes, and detector connection changes.
 - Shows a top-bar indicator that blinks while a touch is required, changes color per state, and exposes a status menu.
 - Provides detailed libadwaita preferences with three pages: **General**, **Sound**, and **Commands**.
@@ -44,11 +44,9 @@ The extension shows the detector status and actual resolved socket path in **Gen
 
 - GNOME Shell 45 to 51
 - `yubikey-touch-detector` in the user session
-- `ffmpeg` for sound amplification when volume gain is greater than `1.0` (optional; without it the original file is played)
-- One of `paplay` (`pulseaudio-utils`), `pw-play` (`pipewire-utils`), or `canberra-gtk-play` (`libcanberra-gtk3`) to play audio
-- Node.js 22 or newer and `glib-compile-schemas` for building from source
-- `msgfmt` from `gettext` for compiling translations and running i18n checks
-- `python3` for the package validation script
+- Runtime audio: `ffmpeg` for sound amplification when volume gain is greater than `1.0` (optional; without it the original file is played) and one of `paplay`, `pw-play`, or `canberra-gtk-play` to play audio. Fedora package names are `pulseaudio-utils`, `pipewire-utils`, and `libcanberra-gtk3`; use your distribution equivalents elsewhere.
+- Building and testing: Node.js 22 or newer, `glib-compile-schemas` (from `glib2` / `libglib2.0-bin`), `msgfmt` from `gettext`, `python3`, and `zip`.
+- Optional development tools: `gjs` for `npm run test:gjs` / `npm run check:all`; `gnome-extensions` CLI (bundled with GNOME Shell) for installing and enabling the extension; GTK 4 and libadwaita GIR bindings plus `xvfb` for the preferences smoke test (`gir1.2-gtk-4.0`, `gir1.2-adw-1` on Debian/Ubuntu).
 
 ## Installation
 
@@ -107,17 +105,17 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 
 - **Enable sound alert**: master switch for the built-in alert sound.
 - **Sound file**: path to an audio file; defaults to `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`.
-- **Test sound**: play the current file with the current gain using the same playback path as the extension.
+- **Test sound**: applies the pending sound file path, plays the file with the current gain using the same playback path as the extension, and reports success or failure in the row subtitle.
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
 
-When volume gain is greater than `1.0`, the extension runs `ffmpeg` to write an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The cache key includes the source file modification time and size. If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. Finish events never play the built-in sound.
+When volume gain is greater than `1.0`, the extension runs `ffmpeg` to write an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The cache key includes the source file modification time and size. If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. If the configured sound file is missing or unreadable, it falls back to `canberra-gtk-play -i bell` when that player is available. Finish events never play the built-in sound.
 
 ### Commands page
 
-- **Custom commands**: add, expand, enable, edit, and remove command rules.
+- **Custom commands**: add, expand, enable with the in-row **Enabled** switch, edit a multiline shell command, inspect the trigger, and remove with confirmation.
 - **Environment variables**: reference list for the variables exposed to every command.
-- **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, and detector disconnect warnings.
+- **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, detector disconnect warnings, and custom scripts, with prerequisite notes where needed.
 
 Each rule is stored in a relocatable GSettings instance with four keys:
 
@@ -211,7 +209,7 @@ Desktop notification:
 notify-send -u critical "YubiKey" "Touch the security key to continue ($YUBIKEY_ACTION_REASON)"
 ```
 
-Pause and resume media while waiting for a touch (use `any-start` and `any-stop` rules respectively; resuming assumes media was playing):
+Pause and resume media while waiting for a touch (use `any-start` and `any-stop` rules respectively). Only use the resume rule if your player was paused by the start rule; `playerctl play` can start playback from an idle player:
 
 ```sh
 playerctl pause
@@ -224,19 +222,19 @@ Append an audit line for every touch start or finish:
 mkdir -p ~/.local/state && printf '%s %s\n' "$(date -Is)" "$YUBIKEY_ACTION_EVENT" >> ~/.local/state/yubikey-action.log
 ```
 
-Send a push notification with ntfy:
+Send a push notification with ntfy (replace the topic URL first):
 
 ```sh
-curl -fsS -d "YubiKey touch: $YUBIKEY_ACTION_EVENT" https://ntfy.sh/your-topic
+curl -fsS --max-time 5 -d "YubiKey touch: $YUBIKEY_ACTION_EVENT" https://ntfy.sh/your-topic
 ```
 
-Call a Home Assistant webhook or another local HTTP endpoint:
+Call a Home Assistant webhook or another local HTTP endpoint (replace the webhook URL first):
 
 ```sh
-curl -fsS -X POST -H 'Content-Type: application/json' -d '{"state":"on"}' http://homeassistant.local:8123/api/webhook/your-webhook-id
+curl -fsS --max-time 5 -X POST -H 'Content-Type: application/json' -d '{"state":"on"}' http://homeassistant.local:8123/api/webhook/your-webhook-id
 ```
 
-Play a different sound for U2F/FIDO events while the built-in sound handles GPG:
+Play a different sound for U2F/FIDO events (requires `paplay`; disable the built-in U2F alert under **Sound > Play alert for** to avoid overlapping sounds):
 
 ```sh
 paplay ~/sounds/u2f.oga
@@ -248,7 +246,7 @@ Warn when `yubikey-touch-detector` itself disconnects:
 notify-send -u critical "YubiKey Action" "yubikey-touch-detector disconnected"
 ```
 
-Run a more complex script that receives the event context as arguments:
+Run a more complex script that receives the event context as arguments (create it and make it executable first):
 
 ```sh
 ~/bin/on-yubikey-touch "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER"
@@ -270,13 +268,19 @@ Other useful automation ideas:
    systemctl --user disable --now yubikey-touch-sound.service
    ```
 
-3. Restore Git's normal signing programs if you previously pointed them at beep wrappers:
+3. Restore Git's normal signing programs only if they point at an old beep wrapper:
 
    ```bash
-   git config --global --get gpg.ssh.program
-   git config --global gpg.ssh.program /usr/bin/ssh-keygen
-   git config --global --unset gpg.program  # only if it points to an old wrapper
+   case "$(git config --global --get gpg.ssh.program || true)" in
+     *beep*) git config --global gpg.ssh.program /usr/bin/ssh-keygen ;;
+   esac
+
+   case "$(git config --global --get gpg.program || true)" in
+     *beep*) git config --global --unset gpg.program ;;
+   esac
    ```
+
+   These checks leave unrelated `gpg.ssh.program` and `gpg.program` values untouched.
 
 4. Keep `yubikey-touch-detector.service` or its socket unit enabled. The extension only replaces the consumer of detector events.
 5. Test with a signing operation, for example `git commit --allow-empty -S -m "test"`.
@@ -289,6 +293,7 @@ The extension defaults mirror the previous setup: `message-new-instant.oga` at v
 npm ci
 npm run check          # typecheck, lint, formatting, i18n, Node tests
 npm run test:gjs       # GJS runtime smoke test with fake detector and player
+npm run test:prefs     # GJS Adw preferences page smoke test (needs a display; use xvfb-run -a when headless)
 npm run pack           # build, compile schemas and translations, validate zip
 npm run check:all      # check + GJS smoke test
 ```

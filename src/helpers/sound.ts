@@ -78,3 +78,7 @@ export function playerCommandCandidates(players: PlayerPaths, soundPath: string)
   if (players.canberra) commands.push([players.canberra, "-f", soundPath]);
   return commands;
 }
+
+export function fallbackBellCommand(canberra: string | undefined): string[] | null {
+  return canberra ? [canberra, "-i", "bell"] : null;
+}

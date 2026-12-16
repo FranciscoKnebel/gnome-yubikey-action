@@ -10,6 +10,7 @@ import { logWarn } from "./log.js";
 import { expandHomePath } from "./paths.js";
 import {
   clampVolume,
+  fallbackBellCommand,
   ffmpegArguments,
   playerCommandCandidates,
   soundCacheFileName,
@@ -52,23 +53,35 @@ export class SoundPlayer {
     this._preparedPromise = null;
   }
 
-  async play(): Promise<void> {
+  async play(): Promise<boolean> {
     const soundPath = await this._prepare();
-    if (!soundPath || this._destroyed) return;
-    const commands = playerCommandCandidates(this._discoverPlayers(), soundPath);
-    if (commands.length === 0) {
-      logWarn(
-        "no supported audio player found; install paplay (pulseaudio-utils), pw-play (pipewire-utils), or canberra-gtk-play (libcanberra-gtk3)",
-      );
-      return;
+    if (this._destroyed) return false;
+
+    let commands: string[][];
+    if (soundPath) {
+      commands = playerCommandCandidates(this._discoverPlayers(), soundPath);
+      if (commands.length === 0) {
+        logWarn(
+          "no supported audio player found; install paplay (pulseaudio-utils), pw-play (pipewire-utils), or canberra-gtk-play (libcanberra-gtk3)",
+        );
+        return false;
+      }
+    } else {
+      const fallback = fallbackBellCommand(findExecutable("canberra-gtk-play") ?? undefined);
+      if (!fallback) {
+        logWarn("sound file is unavailable and canberra-gtk-play is not installed");
+        return false;
+      }
+      commands = [fallback];
     }
 
     for (const command of commands) {
       const successful = await runProcess(command, { timeoutMs: SOUND_PROCESS_TIMEOUT_MS });
-      if (this._destroyed) return;
-      if (successful) return;
+      if (this._destroyed) return false;
+      if (successful) return true;
     }
     logWarn("all available audio players failed to play the configured sound");
+    return false;
   }
 
   private _warnMissingIfNeeded(): void {

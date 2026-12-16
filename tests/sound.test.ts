@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { parseTouchEventCode, type TouchDispatchEvent } from "../src/helpers/events.js";
 import {
   clampVolume,
+  fallbackBellCommand,
   ffmpegArguments,
   formatVolume,
   playerCommandCandidates,
@@ -106,5 +107,16 @@ describe("playerCommandCandidates", () => {
       ["/usr/bin/pw-play", "/sound.oga"],
     ]);
     assert.deepEqual(playerCommandCandidates({}, "/sound.oga"), []);
+  });
+});
+
+describe("fallbackBellCommand", () => {
+  it("uses the canberra bell only when canberra-gtk-play is available", () => {
+    assert.deepEqual(fallbackBellCommand("/usr/bin/canberra-gtk-play"), [
+      "/usr/bin/canberra-gtk-play",
+      "-i",
+      "bell",
+    ]);
+    assert.equal(fallbackBellCommand(undefined), null);
   });
 });

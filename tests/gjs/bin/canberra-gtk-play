@@ -1,0 +1,3 @@
+#!/bin/sh
+printf 'canberra %s\n' "$*" >> "${FAKE_PLAYER_LOG:?}"
+exit 0

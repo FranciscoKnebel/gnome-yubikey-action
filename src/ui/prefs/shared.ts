@@ -95,7 +95,7 @@ export function bindEntryWithApply(
   key: string,
   row: Adw.EntryRow,
   changedIds: number[],
-): void {
+): () => void {
   const apply = () => {
     const value = row.text.trim();
     if (settings.get_string(key) !== value) settings.set_string(key, value);
@@ -108,6 +108,7 @@ export function bindEntryWithApply(
       if (row.text !== value) row.text = value;
     }),
   );
+  return apply;
 }
 
 export function bindIntSpinRow(

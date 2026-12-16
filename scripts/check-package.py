@@ -24,7 +24,6 @@ with ZipFile(package_path) as bundle:
     assert metadata["uuid"] == "gnome-yubikey-action@franciscoknebel.com"
     assert metadata["settings-schema"] == "org.gnome.shell.extensions.gnome-yubikey-action"
     assert metadata["gettext-domain"] == "gnome-yubikey-action"
-    assert metadata["version-name"] == "0.1.0"
     package_json = json.loads((root / "package.json").read_text(encoding="utf-8"))
     assert package_json["version"] == metadata["version-name"]
 

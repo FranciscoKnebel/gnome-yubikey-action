@@ -59,6 +59,7 @@ Source strings are wrapped with `_()` from `src/helpers/gettext.ts`. When adding
 
 - Pure logic changes need Node tests in `tests/*.test.ts` covering normal, boundary, and rejection paths.
 - Runtime changes to socket, controller, command store, or sound player need the GJS smoke test to stay green (`npm run test:gjs`).
+- Preferences UI changes need the GJS preferences smoke test to stay green (`npm run test:prefs`, or `xvfb-run -a npm run test:prefs` without a display).
 - Packaging or schema changes must pass `npm run pack` and schema compilation with `--strict`.
 - Before finishing, run `npm run check:all` and `npm run pack`.
 - Do not claim a GTK/libadwaita visual behavior was verified unless the preferences window was actually opened or a GJS/Gtk test exercised it.
