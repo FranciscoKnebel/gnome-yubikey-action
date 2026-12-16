@@ -86,12 +86,18 @@ void (async () => {
     const original = rule.get_string("command");
     editor.buffer.text = "echo draft";
     if (rule.get_string("command") !== original) throw new Error("draft became executable");
+    rule.set_string("command", "echo external");
+    if (editor.buffer.text !== "echo draft") throw new Error("external update replaced draft");
     button("Descartar").emit("clicked");
-    if (editor.buffer.text !== original) throw new Error("discard did not restore the command");
+    if (editor.buffer.text !== "echo external") throw new Error("discard ignored external update");
+    rule.set_string("command", original);
+    if (editor.buffer.text !== original) throw new Error("clean editor ignored external update");
     editor.buffer.text = "echo saved\necho done";
     button("Aplicar comando").emit("clicked");
     if (rule.get_string("command") !== "echo saved\necho done") throw new Error("apply failed");
     editor.buffer.text = "echo pending";
+    settings.set_string("language", "en");
+    settings.set_string("language", "pt_BR");
     settings.set_string("language", "en");
     while (window.get_visible_page()?.title !== "General") {
       await new Promise((resolve) =>

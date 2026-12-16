@@ -133,9 +133,10 @@ export const CommandExpanderRow = GObject.registerClass(
       actions.append(discard);
       actions.append(apply);
       const update = () => {
-        actions.sensitive = textView.buffer.text !== this._settings.get_string("command");
-        if (actions.sensitive) drafts.set(rule.id, textView.buffer.text);
+        const text = textView.buffer.text;
+        if (text !== this._settings.get_string("command")) drafts.set(rule.id, text);
         else drafts.delete(rule.id);
+        actions.sensitive = drafts.has(rule.id);
       };
       const reload = () => {
         textView.buffer.text = this._settings.get_string("command");
@@ -148,7 +149,7 @@ export const CommandExpanderRow = GObject.registerClass(
       });
       const changedId = textView.buffer.connect("changed", update);
       const settingsId = this._settings.connect("changed::command", () => {
-        if (actions.sensitive) update();
+        if (drafts.has(rule.id)) update();
         else reload();
       });
       update();

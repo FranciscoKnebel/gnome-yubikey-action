@@ -1,6 +1,7 @@
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 
+import { isSoundCacheFileName } from "./sound.js";
 import { runProcess } from "./subprocess.js";
 
 Gio._promisify(Gio.File.prototype, "query_info_async", "query_info_finish");
@@ -10,7 +11,6 @@ Gio._promisify(Gio.FileEnumerator.prototype, "next_files_async", "next_files_fin
 Gio._promisify(Gio.FileEnumerator.prototype, "close_async", "close_finish");
 
 const priority = GLib.PRIORITY_LOW;
-const cacheName = /-[0-9a-f]{8}-x[\d.]+-\d+\.\d{6}-\d+\.wav$/;
 const modified = (info: Gio.FileInfo) => info.get_attribute_uint64("time::modified");
 
 export async function soundSourceInfo(
@@ -83,7 +83,7 @@ export async function pruneCache(
       const batch = await entries.next_files_async(64, priority, cancel);
       if (!batch.length) break;
       for (const info of batch) {
-        if (info.get_file_type() !== Gio.FileType.REGULAR || !cacheName.test(info.get_name()))
+        if (info.get_file_type() !== Gio.FileType.REGULAR || !isSoundCacheFileName(info.get_name()))
           continue;
         if (info.get_name() !== current.get_basename()) candidates.push(info);
       }

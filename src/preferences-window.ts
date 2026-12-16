@@ -32,142 +32,62 @@ async function loadLanguages(extensionPath: string): Promise<LanguageEntry[]> {
   }
 }
 
-interface PreferencesWindowState {
-  languageChangedId: number;
-  languageRebuildId: number | null;
-  pages: Adw.PreferencesPage[];
-  destroyed: boolean;
-  building: boolean;
-  languageChangedDuringBuild: boolean;
-}
-
 export class PreferencesWindow {
   private readonly _path: string;
-  private readonly _drafts = new Map<string, string>();
 
   constructor(path: string) {
     this._path = path;
   }
-  private _disposePage(window: Adw.PreferencesWindow, page: Adw.PreferencesPage): void {
-    if (isDisposablePage(page)) page.cleanup();
-    window.remove(page);
-  }
-
-  private _removeAllPages(window: Adw.PreferencesWindow, state: PreferencesWindowState): void {
-    for (const page of state.pages) this._disposePage(window, page);
-    state.pages = [];
-  }
-
-  private async _rebuildWindow(
-    window: Adw.PreferencesWindow,
-    settings: Gio.Settings,
-    state: PreferencesWindowState,
-  ): Promise<void> {
-    state.building = true;
-    try {
-      await this._buildWindow(window, settings, state);
-    } finally {
-      state.building = false;
-      this._schedulePendingLanguageChange(window, settings, state);
-    }
-  }
-
-  private async _buildWindow(
-    window: Adw.PreferencesWindow,
-    settings: Gio.Settings,
-    state: PreferencesWindowState,
-  ): Promise<void> {
-    await configureTranslations(this._path, settings.get_string("language"));
-    if (state.destroyed) return;
-
-    const languages = await loadLanguages(this._path);
-    if (state.destroyed) return;
-
-    this._removeAllPages(window, state);
-    const generalPage = new GeneralPreferencesPage(settings, languages);
-    window.add(generalPage);
-    state.pages.push(generalPage);
-
-    const alertsPage = new AlertsPreferencesPage(settings);
-    window.add(alertsPage);
-    state.pages.push(alertsPage);
-
-    const commandsPage = new CommandsPreferencesPage(settings, this._path, this._drafts);
-    window.add(commandsPage);
-    state.pages.push(commandsPage);
-  }
 
   async populate(window: Adw.PreferencesWindow, settings: Gio.Settings): Promise<void> {
-    const state: PreferencesWindowState = {
-      languageChangedId: 0,
-      languageRebuildId: null,
-      pages: [],
-      destroyed: false,
-      building: true,
-      languageChangedDuringBuild: false,
+    const drafts = new Map<string, string>();
+    const pages: Adw.PreferencesPage[] = [];
+    const add = (page: Adw.PreferencesPage) => {
+      window.add(page);
+      pages.push(page);
+    };
+    const clear = () => {
+      for (const page of pages.splice(0)) {
+        if (isDisposablePage(page)) page.cleanup();
+        window.remove(page);
+      }
     };
 
+    // Shell 45 and 46 check visible_page before awaiting any asynchronous work.
+    add(new Adw.PreferencesPage({ title: "YubiKey Action" }));
+    const languages = loadLanguages(this._path);
+    let generation = 0;
+    const rebuild = async () => {
+      const current = ++generation;
+      const [entries] = await Promise.all([
+        languages,
+        configureTranslations(this._path, settings.get_string("language")),
+      ]);
+      if (current !== generation) return;
+      clear();
+      add(new GeneralPreferencesPage(settings, entries));
+      add(new AlertsPreferencesPage(settings));
+      add(new CommandsPreferencesPage(settings, this._path, drafts));
+    };
+
+    let languageChangedId = settings.connect("changed::language", () => {
+      void rebuild().catch((error: unknown) =>
+        logError("failed to rebuild preferences window", error),
+      );
+    });
     const cleanup = () => {
-      if (state.destroyed) return;
-      state.destroyed = true;
-      if (state.languageRebuildId !== null) {
-        GLib.Source.remove(state.languageRebuildId);
-        state.languageRebuildId = null;
-      }
-      if (state.languageChangedId) {
-        settings.disconnect(state.languageChangedId);
-        state.languageChangedId = 0;
-      }
-      this._removeAllPages(window, state);
-      this._drafts.clear();
+      if (!languageChangedId) return;
+      generation++;
+      settings.disconnect(languageChangedId);
+      languageChangedId = 0;
+      clear();
+      drafts.clear();
     };
-
     window.connect("close-request", () => {
       cleanup();
       return false;
     });
     window.connect("destroy", cleanup);
-
-    state.languageChangedId = settings.connect("changed::language", () => {
-      if (state.destroyed) return;
-      if (state.building) {
-        state.languageChangedDuringBuild = true;
-        return;
-      }
-      this._scheduleWindowRebuild(window, settings, state);
-    });
-
-    // Shell 45 and 46 check visible_page before awaiting any asynchronous work.
-    const loading = new Adw.PreferencesPage({ title: "YubiKey Action" });
-    window.add(loading);
-    state.pages.push(loading);
-    await this._rebuildWindow(window, settings, state);
-  }
-
-  private _schedulePendingLanguageChange(
-    window: Adw.PreferencesWindow,
-    settings: Gio.Settings,
-    state: PreferencesWindowState,
-  ): void {
-    if (!state.languageChangedDuringBuild || state.destroyed) return;
-    state.languageChangedDuringBuild = false;
-    this._scheduleWindowRebuild(window, settings, state);
-  }
-
-  private _scheduleWindowRebuild(
-    window: Adw.PreferencesWindow,
-    settings: Gio.Settings,
-    state: PreferencesWindowState,
-  ): void {
-    if (state.destroyed) return;
-    if (state.languageRebuildId !== null) GLib.Source.remove(state.languageRebuildId);
-    state.languageRebuildId = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-      state.languageRebuildId = null;
-      if (state.destroyed) return GLib.SOURCE_REMOVE;
-      void this._rebuildWindow(window, settings, state).catch((error: unknown) => {
-        logError("failed to rebuild preferences window", error);
-      });
-      return GLib.SOURCE_REMOVE;
-    });
+    await rebuild();
   }
 }
