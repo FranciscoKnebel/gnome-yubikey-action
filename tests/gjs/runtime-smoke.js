@@ -27,7 +27,6 @@ const gjsTestDir = GLib.path_get_dirname(scriptPath);
 const testsDir = GLib.path_get_dirname(gjsTestDir);
 const repoRoot = GLib.path_get_dirname(testsDir);
 const fakeBinDir = GLib.build_filenamev([gjsTestDir, "bin"]);
-const fakeDetector = GLib.build_filenamev([gjsTestDir, "fake-detector.py"]);
 
 GLib.setenv("GSETTINGS_BACKEND", "memory", true);
 GLib.setenv("FAKE_PLAYER_LOG", playerLogPath, true);
@@ -118,12 +117,6 @@ addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
 addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
 store.destroy();
 
-const python = GLib.find_program_in_path("python3") ?? "/usr/bin/python3";
-const server = Gio.Subprocess.new(
-  [python, fakeDetector, socketPath, fixture],
-  Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
-);
-
 const waitStart = GLib.get_monotonic_time();
 while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
   if (GLib.get_monotonic_time() - waitStart > 2_000_000) {
@@ -156,6 +149,8 @@ const controller = new TouchController({
   onStateChange: (state) => {
     states.push({ connected: state.connected, reasons: [...state.activeReasons] });
     if (state.activeReasons.has("mac") && state.activeReasons.has("u2f")) {
+      // MAC started first and is still waiting on the shared conversion.
+      settings.set_boolean("sound-on-mac", false);
       GLib.file_set_contents(`${testDir}/release`, "");
     }
   },
@@ -187,9 +182,9 @@ try {
     return (
       commands.filter((line) => line === "connected").length >= 2 &&
       commands.some((line) => /^running:\d+$/.test(line)) &&
-      readLines(playerLogPath).length >= 2
+      readLines(playerLogPath).length >= 1
     );
-  }, "timed out waiting for reconnect, child process and overlapping alerts");
+  }, "timed out waiting for reconnect, child process and U2F playback");
   waitUntil(
     () => oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
     "cache pruning did not finish before shutdown",
@@ -229,8 +224,8 @@ assert(
 
 const playerLines = readLines(playerLogPath);
 assert(
-  playerLines.length === 2,
-  `expected only the two current alerts, got ${JSON.stringify(playerLines)}`,
+  playerLines.length === 1,
+  `expected only the enabled U2F alert, got ${JSON.stringify(playerLines)}`,
 );
 assert(
   playerLines.every((line) => line === emptyCache),
@@ -291,6 +286,5 @@ assert(
   `missing fallback bell invocation: ${JSON.stringify(fallbackLines)}`,
 );
 
-server.force_exit();
 print("GJS runtime smoke test passed");
 System.exit(0);

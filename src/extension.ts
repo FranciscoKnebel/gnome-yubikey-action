@@ -48,7 +48,7 @@ export default class YubiKeyActionExtension extends Extension {
     if (generation !== this._enableGeneration || this._settings !== settings) return;
 
     try {
-      const tray = new NotificationTray(MessageTray, (source) => Main.messageTray.add(source));
+      const tray = new NotificationTray(MessageTray, Main.messageTray);
       this._tray = tray;
       this._notifications = new TouchNotifications(settings, (content) => tray.show(content));
       this._controller = new TouchController({

@@ -3,31 +3,34 @@ import type * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js
 import { gettext as _ } from "../helpers/gettext.js";
 import type { NotificationContent } from "./notifications.js";
 
-interface Banner {
+interface TrayObject {
   connect(signal: "destroy", callback: () => void): void;
   destroy(reason: number): void;
 }
 
-interface LegacyBanner extends Banner {
+interface LegacyBanner extends TrayObject {
   setUrgency(value: number): void;
   setTransient(value: boolean): void;
 }
 
+interface LegacySource extends TrayObject {
+  showNotification(notification: LegacyBanner): void;
+}
+
 interface LegacyTray {
-  Source: new (
-    title: string,
-    iconName: string,
-  ) => MessageTray.Source & {
-    showNotification(notification: LegacyBanner): void;
-  };
-  Notification: new (source: MessageTray.Source, title: string, body: string) => LegacyBanner;
+  Source: new (title: string, iconName: string) => LegacySource;
+  Notification: new (source: LegacySource, title: string, body: string) => LegacyBanner;
   Urgency: typeof MessageTray.Urgency;
   NotificationDestroyedReason: typeof MessageTray.NotificationDestroyedReason;
 }
 
 interface Channel {
-  source: MessageTray.Source;
-  publish(content: NotificationContent, onDestroy: () => void): Banner;
+  source: LegacySource | MessageTray.Source;
+  publish(content: NotificationContent, onDestroy: () => void): TrayObject;
+}
+
+interface TrayHost {
+  add(source: LegacySource | MessageTray.Source): void;
 }
 
 type OpenChannel = (title: string, iconName: string) => Channel;
@@ -78,12 +81,12 @@ function isLegacy(tray: typeof MessageTray | LegacyTray): tray is LegacyTray {
 export class NotificationTray {
   private _channel: Channel | null = null;
   private readonly _open: OpenChannel;
-  private readonly _add: (source: MessageTray.Source) => void;
+  private readonly _host: TrayHost;
   private readonly _reasons: typeof MessageTray.NotificationDestroyedReason;
 
-  constructor(tray: typeof MessageTray | LegacyTray, add: (source: MessageTray.Source) => void) {
+  constructor(tray: typeof MessageTray | LegacyTray, host: TrayHost) {
     this._open = isLegacy(tray) ? legacyChannel(tray) : modernChannel(tray);
-    this._add = add;
+    this._host = host;
     this._reasons = tray.NotificationDestroyedReason;
   }
 
@@ -94,7 +97,7 @@ export class NotificationTray {
       this._channel = null;
     });
     this._channel = channel;
-    this._add(channel.source);
+    this._host.add(channel.source);
     return channel;
   }
 

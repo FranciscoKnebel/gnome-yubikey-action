@@ -98,7 +98,7 @@ export function testNotificationTray() {
         Urgency: { NORMAL: 1, CRITICAL: 3 },
         NotificationDestroyedReason: { EXPIRED: 1, SOURCE_CLOSED: 3 },
       },
-      (source) => sources.push(source),
+      { add: (source) => sources.push(source) },
     );
     const content = { title: "Test", body: "<&>", critical: true };
     const close = tray.show(content);

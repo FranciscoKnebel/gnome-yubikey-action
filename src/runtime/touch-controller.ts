@@ -124,12 +124,12 @@ export class TouchController {
     else this._requests.delete(event.reason);
     this._notifyState();
 
-    if (request && shouldPlaySound(event, this._soundSettings())) {
-      void this._soundPlayer
-        .play(() => this._requests.get(event.reason) === request)
-        .catch((error: unknown) => {
-          logError("failed to play sound", error);
-        });
+    const canPlay = () =>
+      this._requests.get(event.reason) === request && shouldPlaySound(event, this._soundSettings());
+    if (canPlay()) {
+      void this._soundPlayer.play(canPlay).catch((error: unknown) => {
+        logError("failed to play sound", error);
+      });
     }
     this._dispatchCommands(event);
   }

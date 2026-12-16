@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -35,7 +36,13 @@ while not (root / "release").exists():
 os.execv(os.environ["REAL_FFMPEG"], sys.argv)
 """)
     wrapper.chmod(0o700)
-    result = subprocess.run(["gjs", "-m", "tests/gjs/runtime-smoke.js"], env=env, timeout=20)
+    detector = [sys.executable, "tests/gjs/fake-detector.py",
+                Path(root) / "detector.sock", Path(root) / "fixture.wav"]
+    with subprocess.Popen(detector, env=env) as server:
+        try:
+            result = subprocess.run(["gjs", "-m", "tests/gjs/runtime-smoke.js"], env=env, timeout=20)
+        finally:
+            server.kill()
     if result.returncode == 0:
         assert (Path(root) / "conversions").read_text().splitlines() == ["started"]
         assert len(list(cache.glob("old-*.wav"))) == 15, "cache retention failed"
