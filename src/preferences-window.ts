@@ -32,62 +32,58 @@ async function loadLanguages(extensionPath: string): Promise<LanguageEntry[]> {
   }
 }
 
-export class PreferencesWindow {
-  private readonly _path: string;
+export async function populatePreferencesWindow(
+  window: Adw.PreferencesWindow,
+  settings: Gio.Settings,
+  extensionPath: string,
+): Promise<void> {
+  const drafts = new Map<string, string>();
+  const pages: Adw.PreferencesPage[] = [];
+  const add = (page: Adw.PreferencesPage) => {
+    window.add(page);
+    pages.push(page);
+  };
+  const clear = () => {
+    for (const page of pages.splice(0)) {
+      if (isDisposablePage(page)) page.cleanup();
+      window.remove(page);
+    }
+  };
 
-  constructor(path: string) {
-    this._path = path;
-  }
+  // Shell 45 and 46 check visible_page before awaiting any asynchronous work.
+  add(new Adw.PreferencesPage({ title: "YubiKey Action" }));
+  const languages = loadLanguages(extensionPath);
+  let generation = 0;
+  const rebuild = async () => {
+    const current = ++generation;
+    const [entries] = await Promise.all([
+      languages,
+      configureTranslations(extensionPath, settings.get_string("language")),
+    ]);
+    if (current !== generation) return;
+    clear();
+    add(new GeneralPreferencesPage(settings, entries));
+    add(new AlertsPreferencesPage(settings));
+    add(new CommandsPreferencesPage(settings, extensionPath, drafts));
+  };
 
-  async populate(window: Adw.PreferencesWindow, settings: Gio.Settings): Promise<void> {
-    const drafts = new Map<string, string>();
-    const pages: Adw.PreferencesPage[] = [];
-    const add = (page: Adw.PreferencesPage) => {
-      window.add(page);
-      pages.push(page);
-    };
-    const clear = () => {
-      for (const page of pages.splice(0)) {
-        if (isDisposablePage(page)) page.cleanup();
-        window.remove(page);
-      }
-    };
-
-    // Shell 45 and 46 check visible_page before awaiting any asynchronous work.
-    add(new Adw.PreferencesPage({ title: "YubiKey Action" }));
-    const languages = loadLanguages(this._path);
-    let generation = 0;
-    const rebuild = async () => {
-      const current = ++generation;
-      const [entries] = await Promise.all([
-        languages,
-        configureTranslations(this._path, settings.get_string("language")),
-      ]);
-      if (current !== generation) return;
-      clear();
-      add(new GeneralPreferencesPage(settings, entries));
-      add(new AlertsPreferencesPage(settings));
-      add(new CommandsPreferencesPage(settings, this._path, drafts));
-    };
-
-    let languageChangedId = settings.connect("changed::language", () => {
-      void rebuild().catch((error: unknown) =>
-        logError("failed to rebuild preferences window", error),
-      );
-    });
-    const cleanup = () => {
-      if (!languageChangedId) return;
-      generation++;
-      settings.disconnect(languageChangedId);
-      languageChangedId = 0;
-      clear();
-      drafts.clear();
-    };
-    window.connect("close-request", () => {
-      cleanup();
-      return false;
-    });
-    window.connect("destroy", cleanup);
-    await rebuild();
-  }
+  let languageChangedId = settings.connect("changed::language", () => {
+    void rebuild().catch((error: unknown) =>
+      logError("failed to rebuild preferences window", error),
+    );
+  });
+  const cleanup = () => {
+    if (!languageChangedId) return;
+    generation++;
+    settings.disconnect(languageChangedId);
+    languageChangedId = 0;
+    clear();
+    drafts.clear();
+  };
+  window.connect("close-request", () => {
+    cleanup();
+    return false;
+  });
+  window.connect("destroy", cleanup);
+  await rebuild();
 }

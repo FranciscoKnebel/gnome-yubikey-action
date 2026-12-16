@@ -30,7 +30,7 @@ export class TouchController {
   private readonly _soundPlayer: SoundPlayer;
   private readonly _commandStore: CommandStore;
   private readonly _commandRunner = new CommandRunner();
-  private readonly _activeReasons = new Set<TouchReason>();
+  private readonly _requests = new Map<TouchReason, symbol>();
   private readonly _signalIds: number[] = [];
   private readonly _watchedCommandIds = new Set<string>();
   private _rules: CommandRule[] = [];
@@ -69,7 +69,6 @@ export class TouchController {
     this._commandStore.destroy();
     this._watchedCommandIds.clear();
     this._rules = [];
-    this._activeReasons.clear();
   }
 
   private _socketPath(): string {
@@ -100,13 +99,13 @@ export class TouchController {
     this._client?.stop();
     this._client = null;
     this._connected = false;
+    this._requests.clear();
   }
 
   private _restartClient(): void {
     if (this._destroyed) return;
     const wasConnected = this._connected;
     this._stopClient();
-    this._activeReasons.clear();
     if (wasConnected) {
       this._handleConnectionChange(false);
     } else {
@@ -120,14 +119,17 @@ export class TouchController {
     const event = parseTouchEventCode(code);
     if (!event) return;
 
-    if (event.state === "start") this._activeReasons.add(event.reason);
-    else this._activeReasons.delete(event.reason);
+    const request = event.state === "start" ? Symbol(event.reason) : null;
+    if (request) this._requests.set(event.reason, request);
+    else this._requests.delete(event.reason);
     this._notifyState();
 
-    if (shouldPlaySound(event, this._soundSettings())) {
-      void this._soundPlayer.play().catch((error: unknown) => {
-        logError("failed to play sound", error);
-      });
+    if (request && shouldPlaySound(event, this._soundSettings())) {
+      void this._soundPlayer
+        .play(() => this._requests.get(event.reason) === request)
+        .catch((error: unknown) => {
+          logError("failed to play sound", error);
+        });
     }
     this._dispatchCommands(event);
   }
@@ -135,7 +137,7 @@ export class TouchController {
   private _handleConnectionChange(connected: boolean): void {
     if (this._destroyed) return;
     this._connected = connected;
-    if (!connected) this._activeReasons.clear();
+    if (!connected) this._requests.clear();
     this._notifyState();
     this._dispatchCommands(dispatchForConnectionChange(connected));
   }
@@ -143,7 +145,7 @@ export class TouchController {
   private _notifyState(): void {
     this._onStateChange({
       connected: this._connected,
-      activeReasons: new Set(this._activeReasons),
+      activeReasons: new Set(this._requests.keys()),
     });
   }
 

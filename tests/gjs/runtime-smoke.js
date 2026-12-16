@@ -144,7 +144,9 @@ const key = soundCacheFileName(
   info.get_attribute_uint32("time::modified-usec"),
   info.get_size(),
 );
-const emptyCache = GLib.build_filenamev([cacheDir, "gnome-yubikey-action", "sound", key]);
+const soundDir = GLib.build_filenamev([cacheDir, "gnome-yubikey-action", "sound"]);
+const emptyCache = GLib.build_filenamev([soundDir, key]);
+const oldEntries = JSON.parse(GLib.getenv("YUBIKEY_TEST_OLD_ENTRIES"));
 GLib.file_set_contents(emptyCache, "");
 
 const states = [];
@@ -153,6 +155,9 @@ const controller = new TouchController({
   extensionPath: GLib.build_filenamev([repoRoot, "src"]),
   onStateChange: (state) => {
     states.push({ connected: state.connected, reasons: [...state.activeReasons] });
+    if (state.activeReasons.has("mac") && state.activeReasons.has("u2f")) {
+      GLib.file_set_contents(`${testDir}/release`, "");
+    }
   },
 });
 controller.start();
@@ -182,9 +187,13 @@ try {
     return (
       commands.filter((line) => line === "connected").length >= 2 &&
       commands.some((line) => /^running:\d+$/.test(line)) &&
-      readLines(playerLogPath).length >= 3
+      readLines(playerLogPath).length >= 2
     );
-  }, "timed out waiting for reconnect, child process and third playback");
+  }, "timed out waiting for reconnect, child process and overlapping alerts");
+  waitUntil(
+    () => oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
+    "cache pruning did not finish before shutdown",
+  );
 } finally {
   controller.destroy();
 }
@@ -219,7 +228,10 @@ assert(
 );
 
 const playerLines = readLines(playerLogPath);
-assert(playerLines.length === 3, `expected three sound plays, got ${JSON.stringify(playerLines)}`);
+assert(
+  playerLines.length === 2,
+  `expected only the two current alerts, got ${JSON.stringify(playerLines)}`,
+);
 assert(
   playerLines.every((line) => line === emptyCache),
   `unexpected sound file: ${JSON.stringify(playerLines)}`,

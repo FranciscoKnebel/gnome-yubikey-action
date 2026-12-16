@@ -6,7 +6,7 @@ import System from "system";
 
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
-import { PreferencesWindow } from "../../dist/preferences-window.js";
+import { populatePreferencesWindow } from "../../dist/preferences-window.js";
 
 function find(widget, predicate) {
   if (predicate(widget)) return widget;
@@ -47,8 +47,11 @@ let failure = null;
 void (async () => {
   try {
     const window = new Adw.PreferencesWindow();
-    const prefs = new PreferencesWindow(GLib.build_filenamev([repoRoot, "dist"]));
-    const loaded = prefs.populate(window, settings);
+    const loaded = populatePreferencesWindow(
+      window,
+      settings,
+      GLib.build_filenamev([repoRoot, "dist"]),
+    );
     if (!window.get_visible_page()) throw new Error("Shell 45/46 requires a synchronous page");
     await loaded;
     for (const title of ["Geral", "Alertas", "Comandos"]) {
