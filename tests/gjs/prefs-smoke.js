@@ -51,11 +51,34 @@ void (async () => {
     const loaded = prefs.populate(window, settings);
     if (!window.get_visible_page()) throw new Error("Shell 45/46 requires a synchronous page");
     await loaded;
-    for (const title of ["Geral", "Som", "Comandos"]) {
+    for (const title of ["Geral", "Alertas", "Comandos"]) {
       if (!find(window, (w) => w instanceof Adw.PreferencesPage && w.title === title)) {
         throw new Error(`missing translated page: ${title}`);
       }
     }
+    const row = (title) =>
+      find(window, (w) => w instanceof Adw.PreferencesRow && w.title === title);
+    const preview = row("YubiKey Action");
+    if (preview.use_markup || preview.subtitle !== "Toque na sua YubiKey para continuar (GPG).") {
+      throw new Error("missing plain-text notification preview");
+    }
+    row("Mostrar notificações na área de trabalho").active = true;
+    row("Ativar alerta sonoro").active = false;
+    if (!settings.get_boolean("notification-enabled") || settings.get_boolean("sound-enabled")) {
+      throw new Error("notification and sound switches must be independent");
+    }
+    row("Título da notificação").text = "<{reason}> & {event}";
+    row("Mensagem da notificação").text = "{trigger} {reason} {reason}";
+    row("Solicitação para prévia").selected = 2;
+    if (preview.title !== "<HMAC> & MAC_1" || preview.subtitle !== "mac-start HMAC HMAC") {
+      throw new Error(`incorrect preview: ${preview.title} ${preview.subtitle}`);
+    }
+    const defaultFile = settings.get_string("sound-file");
+    settings.set_string("sound-file", "/tmp/test.oga");
+    find(window, (w) => w instanceof Gtk.Button && w.tooltip_text === "Restaurar som padrão").emit(
+      "clicked",
+    );
+    if (settings.get_string("sound-file") !== defaultFile) throw new Error("sound reset failed");
     const editor = find(window, (w) => w instanceof Gtk.TextView);
     const button = (label) => find(window, (w) => w instanceof Gtk.Button && w.label === label);
     const rule = store.settingsFor(ruleId);

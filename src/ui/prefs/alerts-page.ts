@@ -1,11 +1,13 @@
 import Adw from "gi://Adw";
-import type Gio from "gi://Gio";
+import Gio from "gi://Gio";
 import GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
 
 import { gettext as _ } from "../../helpers/gettext.js";
 import { logError } from "../../helpers/log.js";
 import { SoundPlayer, type PlaybackResult } from "../../helpers/sound-player.js";
+import { reasonLabel } from "../labels.js";
+import { NOTIFICATION_REASONS, notificationContent } from "../notifications.js";
 import {
   bindDoubleSpinRow,
   bindEntryWithApply,
@@ -15,37 +17,129 @@ import {
   type SettingsBinding,
 } from "./shared.js";
 
-export const SoundPreferencesPage = GObject.registerClass(
-  class SoundPreferencesPage extends Adw.PreferencesPage {
+export const AlertsPreferencesPage = GObject.registerClass(
+  class AlertsPreferencesPage extends Adw.PreferencesPage {
     declare _settings: Gio.Settings;
     declare _soundPlayer: SoundPlayer;
     declare _signalIds: number[];
     declare _bindings: SettingsBinding[];
     declare _destroyed: boolean;
+    declare _chooser: Gio.Cancellable;
 
     override _init(settings: Gio.Settings) {
       super._init({
-        title: _("Sound"),
-        icon_name: "audio-volume-high-symbolic",
+        title: _("Alerts"),
+        icon_name: "preferences-system-notifications-symbolic",
       });
 
       this._settings = settings;
       this._signalIds = [];
       this._bindings = [];
       this._destroyed = false;
+      this._chooser = new Gio.Cancellable();
       this._soundPlayer = new SoundPlayer(settings);
       this.connect("destroy", () => this.cleanup());
 
+      this.add(this._buildNotificationsGroup());
       this.add(this._buildSoundGroup());
       this.add(this._buildTriggersGroup());
     }
 
     cleanup(): void {
       this._destroyed = true;
+      this._chooser.cancel();
       for (const id of this._signalIds) this._settings.disconnect(id);
       this._signalIds.length = 0;
       unbindSettings(this._bindings);
       this._soundPlayer.destroy();
+    }
+
+    private _buildNotificationsGroup(): Adw.PreferencesGroup {
+      const group = new Adw.PreferencesGroup({
+        title: _("Desktop notifications"),
+        description: _(
+          "Notifications and sound work independently. A notification closes when the touch request ends.",
+        ),
+      });
+      const enabled = new Adw.SwitchRow({ title: _("Show desktop notifications") });
+      bindSetting(this._settings, "notification-enabled", enabled, "active", this._bindings);
+      group.add(enabled);
+
+      const critical = new Adw.SwitchRow({
+        title: _("Critical priority"),
+        subtitle: _("Show even when Do Not Disturb is on."),
+      });
+      bindSetting(this._settings, "notification-critical", critical, "active", this._bindings);
+      group.add(critical);
+
+      const triggers = new Adw.ExpanderRow({ title: _("Notify for") });
+      for (const reason of NOTIFICATION_REASONS) {
+        const row = new Adw.SwitchRow({ title: reasonLabel(reason) });
+        bindSetting(this._settings, `notification-on-${reason}`, row, "active", this._bindings);
+        triggers.add_row(row);
+      }
+      group.add(triggers);
+
+      const title = new Adw.EntryRow({ title: _("Notification title") });
+      const body = new Adw.EntryRow({ title: _("Notification message") });
+      bindSetting(this._settings, "notification-title", title, "text", this._bindings);
+      bindSetting(this._settings, "notification-body", body, "text", this._bindings);
+      group.add(title);
+      group.add(body);
+      group.add(
+        createTextRow(
+          _("Available fields"),
+          _(
+            "Use {reason}, {event} or {trigger} in either field. Leave a field empty for its default.",
+          ),
+        ),
+      );
+
+      const sample = new Adw.ComboRow({
+        title: _("Preview request"),
+        model: Gtk.StringList.new(NOTIFICATION_REASONS.map(reasonLabel)),
+      });
+      const preview = createTextRow("", "");
+      const refresh = () => {
+        const content = notificationContent(
+          this._settings,
+          NOTIFICATION_REASONS[sample.selected] ?? "gpg",
+        );
+        preview.title = content.title;
+        preview.subtitle = content.body;
+      };
+      sample.connect("notify::selected", refresh);
+      for (const key of ["notification-title", "notification-body"]) {
+        this._signalIds.push(this._settings.connect(`changed::${key}`, refresh));
+      }
+      refresh();
+      group.add(sample);
+      group.add(preview);
+      return group;
+    }
+
+    private _chooseSound(row: Adw.EntryRow, apply: () => void): void {
+      const root = this.get_root();
+      if (!(root instanceof Gtk.Window)) return;
+      const filter = new Gtk.FileFilter({ name: _("Audio files") });
+      filter.add_mime_type("audio/*");
+      const filters = new Gio.ListStore({ item_type: Gtk.FileFilter.$gtype });
+      filters.append(filter);
+      const dialog = new Gtk.FileDialog({
+        title: _("Choose sound file"),
+        filters,
+        default_filter: filter,
+      });
+      dialog.open(root, this._chooser, (_source, result) => {
+        try {
+          const path = dialog.open_finish(result).get_path();
+          if (!path || this._destroyed) return;
+          row.text = path;
+          apply();
+        } catch {
+          // Dismissing the chooser keeps the previous selection.
+        }
+      });
     }
 
     private async _playTestSound(row: Adw.ActionRow): Promise<void> {
@@ -94,6 +188,25 @@ export const SoundPreferencesPage = GObject.registerClass(
         show_apply_button: true,
       });
       const applyFile = bindEntryWithApply(this._settings, "sound-file", fileRow, this._signalIds);
+      const browse = new Gtk.Button({
+        icon_name: "folder-open-symbolic",
+        tooltip_text: _("Choose sound file"),
+        valign: Gtk.Align.CENTER,
+      });
+      browse.add_css_class("flat");
+      browse.connect("clicked", () => this._chooseSound(fileRow, applyFile));
+      fileRow.add_suffix(browse);
+      const reset = new Gtk.Button({
+        icon_name: "edit-undo-symbolic",
+        tooltip_text: _("Restore default sound"),
+        valign: Gtk.Align.CENTER,
+      });
+      reset.add_css_class("flat");
+      reset.connect("clicked", () => {
+        this._settings.reset("sound-file");
+        fileRow.text = this._settings.get_string("sound-file");
+      });
+      fileRow.add_suffix(reset);
       group.add(fileRow);
 
       const testRow = createTextRow(

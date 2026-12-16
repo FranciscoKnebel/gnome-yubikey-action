@@ -6,6 +6,7 @@ import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
 import { SoundPlayer } from "../../dist/helpers/sound-player.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
+import { TouchNotifications } from "../../dist/ui/notifications.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -39,6 +40,51 @@ const schema = schemaSource.lookup(SCHEMA_ID, false);
 if (!schema) throw new Error(`missing schema ${SCHEMA_ID}; run npm run schema:compile first`);
 
 const settings = new Gio.Settings({ settings_schema: schema });
+const visible = new Set();
+let shown = 0;
+const notifications = new TouchNotifications(settings, (content) => {
+  shown++;
+  visible.add(content);
+  return () => visible.delete(content);
+});
+const idle = { connected: true, activeReasons: new Set() };
+const gpg = { connected: true, activeReasons: new Set(["gpg"]) };
+const both = { connected: true, activeReasons: new Set(["gpg", "mac"]) };
+notifications.update(idle, gpg);
+assert(!visible.size, "notifications must default to off");
+settings.set_boolean("notification-enabled", true);
+settings.set_boolean("notification-critical", true);
+settings.set_string("notification-title", "{reason} {event}");
+settings.set_string("notification-body", "{trigger} <&> {unknown}");
+notifications.update(idle, gpg);
+notifications.update(gpg, gpg);
+const [first] = visible;
+assert(
+  shown === 1 &&
+    first.critical &&
+    first.title === "GPG GPG_1" &&
+    first.body === "gpg-start <&> {unknown}",
+  "incorrect or duplicate notification",
+);
+notifications.update(gpg, both);
+assert(visible.size === 2, "overlapping touch reasons should notify separately");
+notifications.update(both, gpg);
+assert(visible.size === 1 && visible.has(first), "stop dismissed another reason");
+settings.set_boolean("notification-on-gpg", false);
+assert(!visible.size, "turning off a reason must dismiss its notification");
+notifications.update(idle, gpg);
+assert(!visible.size, "disabled reason still notified");
+notifications.update(gpg, both);
+notifications.update(both, { connected: false, activeReasons: new Set() });
+assert(!visible.size, "disconnect left notifications behind");
+notifications.update(idle, both);
+settings.set_boolean("notification-enabled", false);
+assert(!visible.size, "master switch left notifications behind");
+settings.set_boolean("notification-enabled", true);
+notifications.update(idle, both);
+assert(visible.size === 1, "expected only HMAC");
+notifications.destroy();
+assert(!visible.size, "notification cleanup failed");
 settings.set_string("detector-socket-path", socketPath);
 settings.set_boolean("sound-enabled", true);
 settings.set_string("sound-file", fixture);

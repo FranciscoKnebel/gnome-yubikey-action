@@ -4,10 +4,10 @@ import GLib from "gi://GLib";
 
 import { configureTranslations } from "./helpers/gettext.js";
 import { logError } from "./helpers/log.js";
+import { AlertsPreferencesPage } from "./ui/prefs/alerts-page.js";
 import { CommandsPreferencesPage } from "./ui/prefs/commands-page.js";
 import { GeneralPreferencesPage, type LanguageEntry } from "./ui/prefs/general-page.js";
 import { isDisposablePage } from "./ui/prefs/shared.js";
-import { SoundPreferencesPage } from "./ui/prefs/sound-page.js";
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
 
@@ -88,9 +88,9 @@ export class PreferencesWindow {
     window.add(generalPage);
     state.pages.push(generalPage);
 
-    const soundPage = new SoundPreferencesPage(settings);
-    window.add(soundPage);
-    state.pages.push(soundPage);
+    const alertsPage = new AlertsPreferencesPage(settings);
+    window.add(alertsPage);
+    state.pages.push(alertsPage);
 
     const commandsPage = new CommandsPreferencesPage(settings, this._path, this._drafts);
     window.add(commandsPage);

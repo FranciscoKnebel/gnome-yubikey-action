@@ -247,8 +247,8 @@ msgstr "Substitua a URL do webhook antes de ativar."
 msgid "Required dependency"
 msgstr "Dependência necessária"
 
-msgid "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
-msgstr "Requer paplay. Desative o alerta U2F integrado em Som para evitar sons sobrepostos."
+msgid "Requires paplay. Disable the built-in U2F sound under Alerts to avoid overlapping sounds."
+msgstr "Requer paplay. Desative o som de U2F em Alertas para evitar sons sobrepostos."
 
 msgid "Resume media afterward"
 msgstr "Retomar a mídia depois"
@@ -286,8 +286,53 @@ msgstr "Arquivo de socket encontrado em %s"
 msgid "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
 msgstr "Arquivo de socket não encontrado em %s. Inicie o yubikey-touch-detector ou defina um caminho personalizado abaixo."
 
-msgid "Sound"
-msgstr "Som"
+msgid "Alerts"
+msgstr "Alertas"
+
+msgid "Desktop notifications"
+msgstr "Notificações da área de trabalho"
+
+msgid "Show desktop notifications"
+msgstr "Mostrar notificações na área de trabalho"
+
+msgid "Notifications and sound work independently. A notification closes when the touch request ends."
+msgstr "As notificações e o som funcionam de forma independente. A notificação fecha quando a solicitação de toque termina."
+
+msgid "Touch your YubiKey to continue ({reason})."
+msgstr "Toque na sua YubiKey para continuar ({reason})."
+
+msgid "Critical priority"
+msgstr "Prioridade crítica"
+
+msgid "Show even when Do Not Disturb is on."
+msgstr "Mostrar mesmo com o modo Não perturbe ativado."
+
+msgid "Notify for"
+msgstr "Notificar para"
+
+msgid "Notification title"
+msgstr "Título da notificação"
+
+msgid "Notification message"
+msgstr "Mensagem da notificação"
+
+msgid "Available fields"
+msgstr "Campos disponíveis"
+
+msgid "Use {reason}, {event} or {trigger} in either field. Leave a field empty for its default."
+msgstr "Use {reason}, {event} ou {trigger} no título ou na mensagem. Deixe um campo vazio para usar o texto padrão."
+
+msgid "Preview request"
+msgstr "Solicitação para prévia"
+
+msgid "Audio files"
+msgstr "Arquivos de áudio"
+
+msgid "Choose sound file"
+msgstr "Escolher arquivo de som"
+
+msgid "Restore default sound"
+msgstr "Restaurar som padrão"
 
 msgid "Sound file"
 msgstr "Arquivo de som"

@@ -17,6 +17,38 @@
       <description>Optional override for the yubikey-touch-detector Unix socket path. Empty uses $XDG_RUNTIME_DIR/yubikey-touch-detector.socket. A leading ~ expands to the user's home directory.</description>
     </key>
 
+    <!-- Globals: desktop notifications -->
+    <key name="notification-enabled" type="b">
+      <default>false</default>
+      <summary>Show a desktop notification while a touch is required</summary>
+    </key>
+    <key name="notification-title" type="s">
+      <default>''</default>
+      <summary>Notification title template</summary>
+      <description>Use {reason}, {event} or {trigger}. Empty uses the translated default.</description>
+    </key>
+    <key name="notification-body" type="s">
+      <default>''</default>
+      <summary>Notification message template</summary>
+      <description>Use {reason}, {event} or {trigger}. Empty uses the translated default.</description>
+    </key>
+    <key name="notification-critical" type="b">
+      <default>false</default>
+      <summary>Use critical priority for touch notifications</summary>
+    </key>
+    <key name="notification-on-gpg" type="b">
+      <default>true</default>
+      <summary>Show notifications for GPG touch requests</summary>
+    </key>
+    <key name="notification-on-u2f" type="b">
+      <default>true</default>
+      <summary>Show notifications for U2F/FIDO touch requests</summary>
+    </key>
+    <key name="notification-on-mac" type="b">
+      <default>true</default>
+      <summary>Show notifications for HMAC touch requests</summary>
+    </key>
+
     <!-- Globals: sound alert -->
     <key name="sound-enabled" type="b">
       <default>true</default>
