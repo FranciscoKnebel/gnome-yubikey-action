@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 100,
+  "tabWidth": 2,
+  "useTabs": false,
+  "singleQuote": false,
+  "semi": true,
+  "trailingComma": "all",
+  "endOfLine": "lf",
+  "sortImports": true,
+  "ignorePatterns": [
+    "dist/",
+    "dist-test/",
+    "docs/",
+    "node_modules/",
+    "coverage/",
+    ".worktrees/",
+    "src/po/**",
+    "package-lock.json"
+  ]
+}

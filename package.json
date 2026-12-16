@@ -1,0 +1,60 @@
+{
+  "name": "gnome-yubikey-action",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GNOME Shell extension that turns yubikey-touch-detector touch requests into configurable sounds, commands, and a blinking top-bar indicator.",
+  "homepage": "https://github.com/FranciscoKnebel/gnome-yubikey-action",
+  "license": "GPL-3.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FranciscoKnebel/gnome-yubikey-action.git"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "build:tests": "node scripts/build-tests.mjs",
+    "clean": "rm -rf dist dist-test",
+    "schema:compile": "glib-compile-schemas --strict src/schemas",
+    "compile:mo": "node scripts/prepare-languages.mjs",
+    "copy:assets": "node scripts/copy-assets.mjs && npm run compile:mo",
+    "typecheck:src": "tsc -p tsconfig.json --noEmit",
+    "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
+    "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
+    "typecheck": "npm run typecheck:src && npm run typecheck:tests && npm run typecheck:scripts",
+    "lint": "oxlint --type-aware --import-plugin --deny-warnings --report-unused-disable-directives",
+    "lint:ci": "npm run lint -- --format=github",
+    "lint:fix": "oxlint --type-aware --import-plugin --fix",
+    "format": "oxfmt --write .",
+    "format:check": "oxfmt --check .",
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "test": "npm run build:tests && node --test dist-test/tests/*.test.js",
+    "test:prefs": "npm run build && npm run schema:compile && npm run compile:mo && GSETTINGS_BACKEND=memory gjs -m tests/gjs/prefs-smoke.js",
+    "check:static": "npm run typecheck && npm run lint && npm run format:check && npm run check:i18n",
+    "check": "npm run check:static && npm run test",
+    "pack": "npm run clean && npm run build && npm run schema:compile && npm run copy:assets && glib-compile-schemas --strict dist/schemas && cd dist && zip -qr ../dist/gnome-yubikey-action@franciscoknebel.com.shell-extension.zip . -x '*.zip' && cd .. && python3 scripts/check-package.py",
+    "install:local": "npm run pack && gnome-extensions install --force dist/gnome-yubikey-action@franciscoknebel.com.shell-extension.zip",
+    "uninstall:local": "gnome-extensions uninstall gnome-yubikey-action@franciscoknebel.com",
+    "test:gjs": "npm run build && npm run schema:compile && GSETTINGS_BACKEND=memory gjs -m tests/gjs/runtime-smoke.js",
+    "check:all": "npm run check && npm run test:gjs"
+  },
+  "devDependencies": {
+    "@girs/adw-1": "^5.6.0",
+    "@girs/clutter-51": "^5.6.0",
+    "@girs/gio-2.0": "^5.6.0",
+    "@girs/gjs": "^5.6.0",
+    "@girs/glib-2.0": "^5.6.0",
+    "@girs/gnome-shell": "^51.0.1",
+    "@girs/gobject-2.0": "^5.6.0",
+    "@girs/gtk-4.0": "^5.6.0",
+    "@girs/st-51": "^5.6.0",
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "^5.4.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "npm@11.20.0"
+}

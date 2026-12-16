@@ -1,0 +1,353 @@
+# en translations for gnome-yubikey-action.
+# Copyright (C) 2026 Francisco Knebel
+# This file is distributed under the same license as the gnome-yubikey-action package.
+# Francisco Knebel <franciscopaivaknebel@gmail.com>, 2026.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: gnome-yubikey-action 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-16 00:00+0000\n"
+"PO-Revision-Date: \n"
+"Last-Translator: Francisco Knebel <franciscopaivaknebel@gmail.com>\n"
+"Language-Team: \n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "LANGUAGE_NAME"
+msgstr "English"
+
+msgid "Add command"
+msgstr "Add command"
+
+msgid "Alert sound"
+msgstr "Alert sound"
+
+msgid "Any touch finished"
+msgstr "Any touch finished"
+
+msgid "Any touch request"
+msgstr "Any touch request"
+
+msgid "Blink interval (ms)"
+msgstr "Blink interval (ms)"
+
+msgid "Call a webhook on start"
+msgstr "Call a webhook on start"
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "Choose an explicit language or follow the system locale."
+msgstr "Choose an explicit language or follow the system locale."
+
+msgid "Command"
+msgstr "Command"
+
+msgid "Commands"
+msgstr "Commands"
+
+msgid "Control the YubiKey Action indicator in the GNOME top bar. The icon blinks while a touch is required."
+msgstr "Control the YubiKey Action indicator in the GNOME top bar. The icon blinks while a touch is required."
+
+msgid "Copy any example into a custom command above. Adapt paths, topics, and URLs before enabling them."
+msgstr "Copy any example into a custom command above. Adapt paths, topics, and URLs before enabling them."
+
+msgid "Could not play the test sound. Check the file path and the journal."
+msgstr "Could not play the test sound. Check the file path and the journal."
+
+msgid "Create the script and make it executable first."
+msgstr "Create the script and make it executable first."
+
+msgid "Custom commands"
+msgstr "Custom commands"
+
+msgid "Custom socket path"
+msgstr "Custom socket path"
+
+msgid "Desktop notification"
+msgstr "Desktop notification"
+
+msgid "Detector connected"
+msgstr "Detector connected"
+
+msgid "Detector disconnected"
+msgstr "Detector disconnected"
+
+msgid "Detector event code such as GPG_1, U2F_0, MAC_1, DETECTOR_CONNECTED, or DETECTOR_DISCONNECTED."
+msgstr "Detector event code such as GPG_1, U2F_0, MAC_1, DETECTOR_CONNECTED, or DETECTOR_DISCONNECTED."
+
+msgid "Detector socket"
+msgstr "Detector socket"
+
+msgid "Detector: connected"
+msgstr "Detector: connected"
+
+msgid "Detector: unavailable"
+msgstr "Detector: unavailable"
+
+msgid "Display language"
+msgstr "Display language"
+
+msgid "Display the YubiKey Action indicator in the top bar."
+msgstr "Display the YubiKey Action indicator in the top bar."
+
+msgid "Enable sound alert"
+msgstr "Enable sound alert"
+
+msgid "Enabled"
+msgstr "Enabled"
+
+msgid "Environment variables"
+msgstr "Environment variables"
+
+msgid "Event that runs this command."
+msgstr "Event that runs this command."
+
+msgid "Every custom command receives these variables in its environment."
+msgstr "Every custom command receives these variables in its environment."
+
+msgid "Example commands"
+msgstr "Example commands"
+
+msgid "Follow system"
+msgstr "Follow system"
+
+msgid "GPG"
+msgstr "GPG"
+
+msgid "GPG requests"
+msgstr "GPG requests"
+
+msgid "GPG touch finished"
+msgstr "GPG touch finished"
+
+msgid "GPG touch request"
+msgstr "GPG touch request"
+
+msgid "GPG_1 events from GnuPG, Git signing, and pinentry flows."
+msgstr "GPG_1 events from GnuPG, Git signing, and pinentry flows."
+
+msgid "General"
+msgstr "General"
+
+msgid "HMAC"
+msgstr "HMAC"
+
+msgid "HMAC requests"
+msgstr "HMAC requests"
+
+msgid "HMAC touch finished"
+msgstr "HMAC touch finished"
+
+msgid "HMAC touch request"
+msgstr "HMAC touch request"
+
+msgid "Keep the icon visible while no touch is requested. When off, it appears only while a touch is required or yubikey-touch-detector is unavailable."
+msgstr "Keep the icon visible while no touch is requested. When off, it appears only while a touch is required or yubikey-touch-detector is unavailable."
+
+msgid "Language"
+msgstr "Language"
+
+msgid "Left"
+msgstr "Left"
+
+msgid "Linear gain applied through ffmpeg: 1.0 plays the file unchanged, 5.0 is about +14 dB."
+msgstr "Linear gain applied through ffmpeg: 1.0 plays the file unchanged, 5.0 is about +14 dB."
+
+msgid "Log touch requests"
+msgstr "Log touch requests"
+
+msgid "MAC_1 events from HMAC-secret operations."
+msgstr "MAC_1 events from HMAC-secret operations."
+
+msgid "Matched trigger identifier such as u2f-start or any-stop."
+msgstr "Matched trigger identifier such as u2f-start or any-stop."
+
+msgid "Milliseconds between the bright and dim phases while waiting for a touch."
+msgstr "Milliseconds between the bright and dim phases while waiting for a touch."
+
+msgid "Name"
+msgstr "Name"
+
+msgid "No custom commands yet"
+msgstr "No custom commands yet"
+
+msgid "No touch request active"
+msgstr "No touch request active"
+
+msgid "Only use this if your player was paused by the start rule; playerctl play can start playback from an idle player."
+msgstr "Only use this if your player was paused by the start rule; playerctl play can start playback from an idle player."
+
+msgid "Open project"
+msgstr "Open project"
+
+msgid "Pause media while waiting"
+msgstr "Pause media while waiting"
+
+msgid "Play"
+msgstr "Play"
+
+msgid "Play a different sound for U2F"
+msgstr "Play a different sound for U2F"
+
+msgid "Play alert for"
+msgstr "Play alert for"
+
+msgid "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order, and falls back to the canberra bell when the configured file is unavailable. ffmpeg builds a cached amplified WAV when volume gain is above 1.0."
+msgstr "Play an audio cue when yubikey-touch-detector reports that a touch is required. The extension tries paplay, pw-play, and canberra-gtk-play in that order, and falls back to the canberra bell when the configured file is unavailable. ffmpeg builds a cached amplified WAV when volume gain is above 1.0."
+
+msgid "Play the configured file with its current volume."
+msgstr "Play the configured file with its current volume."
+
+msgid "Play the configured sound when a supported touch request starts."
+msgstr "Play the configured sound when a supported touch request starts."
+
+msgid "Playing test sound..."
+msgstr "Playing test sound..."
+
+msgid "Position"
+msgstr "Position"
+
+msgid "Preferences"
+msgstr "Preferences"
+
+msgid "Remove"
+msgstr "Remove"
+
+msgid "Remove command"
+msgstr "Remove command"
+
+msgid "Remove command?"
+msgstr "Remove command?"
+
+msgid "Replace the topic URL before enabling."
+msgstr "Replace the topic URL before enabling."
+
+msgid "Replace the webhook URL before enabling."
+msgstr "Replace the webhook URL before enabling."
+
+msgid "Required dependency"
+msgstr "Required dependency"
+
+msgid "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
+msgstr "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
+
+msgid "Resume media afterward"
+msgstr "Resume media afterward"
+
+msgid "Right"
+msgstr "Right"
+
+msgid "Run a custom script"
+msgstr "Run a custom script"
+
+msgid "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
+msgstr "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
+
+msgid "Run this command when its trigger matches."
+msgstr "Run this command when its trigger matches."
+
+msgid "Select which touch request start events play the built-in sound. Finish events never play the sound; use a custom command for those."
+msgstr "Select which touch request start events play the built-in sound. Finish events never play the sound; use a custom command for those."
+
+msgid "Send a push notification with ntfy"
+msgstr "Send a push notification with ntfy"
+
+msgid "Show indicator"
+msgstr "Show indicator"
+
+msgid "Show when idle"
+msgstr "Show when idle"
+
+msgid "Side of the top bar where the indicator appears."
+msgstr "Side of the top bar where the indicator appears."
+
+msgid "Socket file found at %s"
+msgstr "Socket file found at %s"
+
+msgid "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
+msgstr "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
+
+msgid "Sound"
+msgstr "Sound"
+
+msgid "Sound file"
+msgstr "Sound file"
+
+msgid "Start yubikey-touch-detector to receive touch events"
+msgstr "Start yubikey-touch-detector to receive touch events"
+
+msgid "Test sound"
+msgstr "Test sound"
+
+msgid "Test sound played."
+msgstr "Test sound played."
+
+msgid "This custom command will be deleted. This cannot be undone."
+msgstr "This custom command will be deleted. This cannot be undone."
+
+msgid "Top bar indicator"
+msgstr "Top bar indicator"
+
+msgid "Touch reason: gpg, u2f, mac, or detector."
+msgstr "Touch reason: gpg, u2f, mac, or detector."
+
+msgid "Touch required:"
+msgstr "Touch required:"
+
+msgid "Transition state: start, stop, connected, or disconnected."
+msgstr "Transition state: start, stop, connected, or disconnected."
+
+msgid "Trigger"
+msgstr "Trigger"
+
+msgid "U2F"
+msgstr "U2F"
+
+msgid "U2F/FIDO requests"
+msgstr "U2F/FIDO requests"
+
+msgid "U2F/FIDO touch finished"
+msgstr "U2F/FIDO touch finished"
+
+msgid "U2F/FIDO touch request"
+msgstr "U2F/FIDO touch request"
+
+msgid "U2F_1 events from FIDO security keys, including SSH ed25519-sk and WebAuthn."
+msgstr "U2F_1 events from FIDO security keys, including SSH ed25519-sk and WebAuthn."
+
+msgid "Unnamed command"
+msgstr "Unnamed command"
+
+msgid "Use Add command to create a rule. Each rule runs when its trigger matches a detector event."
+msgstr "Use Add command to create a rule. Each rule runs when its trigger matches a detector event."
+
+msgid "Volume gain"
+msgstr "Volume gain"
+
+msgid "Warn when the detector disconnects"
+msgstr "Warn when the detector disconnects"
+
+msgid "YubiKey Action"
+msgstr "YubiKey Action"
+
+msgid "YubiKey Action depends on yubikey-touch-detector. Install and run it in your user session so it watches GPG, U2F/FIDO, and HMAC requests and publishes five-byte events on its Unix socket. The extension only listens to that socket and never talks to the YubiKey directly."
+msgstr "YubiKey Action depends on yubikey-touch-detector. Install and run it in your user session so it watches GPG, U2F/FIDO, and HMAC requests and publishes five-byte events on its Unix socket. The extension only listens to that socket and never talks to the YubiKey directly."
+
+msgid "YubiKey Action: detector unavailable"
+msgstr "YubiKey Action: detector unavailable"
+
+msgid "YubiKey Action: ready"
+msgstr "YubiKey Action: ready"
+
+msgid "YubiKey Action: touch required"
+msgstr "YubiKey Action: touch required"
+
+msgid "yubikey-touch-detector"
+msgstr "yubikey-touch-detector"
+
+msgid "yubikey-touch-detector: %s"
+msgstr "yubikey-touch-detector: %s"

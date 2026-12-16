@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist-test",
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "sourceMap": false,
+    "types": ["node"]
+  },
+  "include": [
+    "src/globals.d.ts",
+    "src/helpers/events.ts",
+    "src/helpers/commands.ts",
+    "src/helpers/sound.ts",
+    "src/helpers/paths.ts",
+    "src/helpers/catalog.ts",
+    "src/helpers/log.ts",
+    "src/constants.ts",
+    "tests/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist-test", "tests/gjs"]
+}
