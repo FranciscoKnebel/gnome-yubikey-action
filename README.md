@@ -58,7 +58,6 @@ The extension shows the detector status and actual resolved socket path in **Gen
 git clone https://github.com/FranciscoKnebel/gnome-yubikey-action.git
 cd gnome-yubikey-action
 npm ci
-npm run pack
 npm run install:local
 gnome-extensions enable gnome-yubikey-action@franciscoknebel.com
 ```
@@ -99,8 +98,8 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 - **Show when idle**: keep the indicator visible while no touch is requested. When off, it appears only while a touch is required or the detector is unavailable.
 - **Position**: left or right side of the top bar.
 - **Blink interval (ms)**: 100 to 2000 ms between bright and dim phases.
-- **Required dependency**: link to `yubikey-touch-detector`.
-- **Detector socket**: live check of the resolved socket path with a status icon.
+- **Required dependency**: dependency note with the upstream repository URL.
+- **Detector socket**: status check of the resolved socket path when preferences open and after changing the custom path.
 - **Custom socket path**: optional override with an apply button; a leading `~` expands to the home directory.
 - **Display language**: follow the system locale or choose an explicit bundled language.
 

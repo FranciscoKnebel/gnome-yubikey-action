@@ -41,11 +41,11 @@ export class TouchController {
   constructor(options: TouchControllerOptions) {
     this._settings = options.settings;
     this._onStateChange = options.onStateChange;
-    this._soundPlayer = new SoundPlayer(this._settings);
     this._commandStore = new CommandStore(this._settings, options.extensionPath);
     this._commandStore.normalizeOrder();
     this._commandStore.onChange(() => this._syncRules());
     this._syncRules();
+    this._soundPlayer = new SoundPlayer(this._settings);
     this._signalIds.push(
       this._settings.connect("changed::command-order", () => this._syncRules()),
       this._settings.connect("changed::detector-socket-path", () => this._restartClient()),

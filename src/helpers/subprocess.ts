@@ -61,6 +61,7 @@ export async function runProcess(
   options: ProcessOptions = {},
 ): Promise<boolean> {
   if (args.length === 0) return false;
+  if (options.cancellable?.is_cancelled()) return false;
   let subprocess: Gio.Subprocess;
   try {
     subprocess = createLauncher(options).spawnv([...args]);
@@ -85,7 +86,15 @@ export async function runProcess(
   if (cancellable) {
     if (cancellable.is_cancelled()) {
       subprocess.force_exit();
-      if (timeoutId !== null) GLib.Source.remove(timeoutId);
+      if (timeoutId !== null) {
+        GLib.Source.remove(timeoutId);
+        timeoutId = null;
+      }
+      try {
+        await subprocess.wait_async(null);
+      } catch {
+        // The process was already force-exited; nothing else to reap.
+      }
       return false;
     }
     cancelId = cancellable.connect(() => subprocess.force_exit());

@@ -1,6 +1,6 @@
 const PREFIX = "[gnome-yubikey-action]";
 
-function describeError(error: unknown): string {
+export function describeError(error: unknown): string {
   if (error instanceof Error) return `${error.name}: ${error.message}`;
   if (typeof error === "string") return error;
   if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") {

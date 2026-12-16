@@ -3,6 +3,7 @@ import GLib from "gi://GLib";
 
 import { RECONNECT_DELAY_MS } from "../constants.js";
 import { EventParser, type TouchEventCode } from "./events.js";
+import { describeError, logWarn } from "./log.js";
 
 Gio._promisify(Gio.SocketClient.prototype, "connect_async", "connect_finish");
 Gio._promisify(Gio.InputStream.prototype, "read_bytes_async", "read_bytes_finish");
@@ -24,6 +25,7 @@ export class DetectorSocketClient {
   private _connected = false;
   private _retrySourceId: number | null = null;
   private _retryResolve: (() => void) | null = null;
+  private _failureLogged = false;
 
   constructor(options: DetectorSocketClientOptions) {
     this._socketPath = options.socketPath;
@@ -61,6 +63,7 @@ export class DetectorSocketClient {
   private _setConnected(connected: boolean): void {
     if (this._connected === connected) return;
     this._connected = connected;
+    if (connected) this._failureLogged = false;
     this._onConnectionChange(connected);
   }
 
@@ -92,10 +95,17 @@ export class DetectorSocketClient {
         await this._readConnection(connection, cancellable);
         if (!this._started || cancellable.is_cancelled()) return;
         throw new Error("yubikey-touch-detector socket closed");
-      } catch {
+      } catch (error) {
         if (!this._started || cancellable.is_cancelled()) return;
+        const wasConnected = this._connected;
         this._closeConnection();
         this._setConnected(false);
+        if (wasConnected || !this._failureLogged) {
+          this._failureLogged = true;
+          logWarn(
+            `yubikey-touch-detector unavailable at ${this._socketPath}: ${describeError(error)}`,
+          );
+        }
         await this._wait(RECONNECT_DELAY_MS);
       }
     }

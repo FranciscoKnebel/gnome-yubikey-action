@@ -205,6 +205,9 @@ msgstr "Retomar a mídia depois"
 msgid "Right"
 msgstr "Direita"
 
+msgid "Run a custom script"
+msgstr "Executar um script personalizado"
+
 msgid "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
 msgstr "Executa comandos de shell com /bin/sh -c a partir do seu diretório pessoal quando o yubikey-touch-detector informa solicitações de toque ou mudanças de conexão. Os comandos são executados com os privilégios do seu usuário; adicione apenas comandos confiáveis. Comandos vazios são ignorados."
 

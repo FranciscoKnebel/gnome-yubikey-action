@@ -102,10 +102,18 @@ export class SoundPlayer {
 
     this._preparedKey = key;
     this._warnMissingIfNeeded();
-    const promise = this._buildPreparedPath(soundFile, volume).catch((error: unknown) => {
-      logWarn("could not prepare sound file", error instanceof Error ? error.message : error);
-      return soundFile.length > 0 ? soundFile : null;
-    });
+    const promise = this._buildPreparedPath(soundFile, volume)
+      .catch((error: unknown) => {
+        logWarn("could not prepare sound file", error instanceof Error ? error.message : error);
+        return soundFile.length > 0 ? soundFile : null;
+      })
+      .then((path) => {
+        if (path === null && this._preparedKey === key) {
+          this._preparedKey = null;
+          this._preparedPromise = null;
+        }
+        return path;
+      });
     this._preparedPromise = promise;
     return promise;
   }

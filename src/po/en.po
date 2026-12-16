@@ -205,6 +205,9 @@ msgstr "Resume media afterward"
 msgid "Right"
 msgstr "Right"
 
+msgid "Run a custom script"
+msgstr "Run a custom script"
+
 msgid "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
 msgstr "Run shell commands with /bin/sh -c from your home directory when yubikey-touch-detector reports touch requests or connection changes. Commands run with your user privileges; only add commands you trust. Empty commands are ignored."
 

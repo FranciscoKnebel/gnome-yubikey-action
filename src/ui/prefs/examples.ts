@@ -48,5 +48,10 @@ export function commandExamples(): CommandExample[] {
       trigger: _("Detector disconnected"),
       command: `notify-send -u critical "YubiKey Action" "yubikey-touch-detector disconnected"`,
     },
+    {
+      title: _("Run a custom script"),
+      trigger: _("Any touch request"),
+      command: `~/bin/on-yubikey-touch "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER"`,
+    },
   ];
 }
