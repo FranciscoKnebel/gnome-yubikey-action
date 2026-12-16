@@ -2,8 +2,6 @@ import type { TouchDispatchEvent, TouchReason } from "./events.js";
 
 export interface SoundSettings {
   readonly enabled: boolean;
-  readonly file: string;
-  readonly volume: number;
   readonly onGpg: boolean;
   readonly onU2f: boolean;
   readonly onMac: boolean;
@@ -61,6 +59,15 @@ export function soundCacheFileName(
   const cacheVolume = String(clampVolume(volume));
   const usec = String(Math.max(0, Math.trunc(mtimeUsec))).padStart(6, "0");
   return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}.wav`;
+}
+
+export function isSoundCacheFileName(name: string): boolean {
+  const match =
+    /^[A-Za-z0-9._-]{1,128}-[0-9a-f]{8}-x(\d+(?:\.\d+)?)-(?:0|[1-9]\d*)\.\d{6}-(?:0|[1-9]\d*)\.wav$/.exec(
+      name,
+    );
+  const gain = match?.[1];
+  return gain !== undefined && String(clampVolume(Number(gain))) === gain;
 }
 
 export function ffmpegArguments(source: string, output: string, volume: number): string[] {

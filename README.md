@@ -1,6 +1,6 @@
 # gnome-yubikey-action
 
-GNOME Shell extension that reacts to `yubikey-touch-detector` touch requests with a configurable alert sound, custom shell commands, and a blinking top-bar indicator.
+GNOME Shell extension that reacts to `yubikey-touch-detector` touch requests with optional desktop notifications, a configurable alert sound, custom shell commands, and a blinking top-bar indicator.
 
 The standalone `yubikey-touch-sound` script that played a sound from a systemd user service can be replaced by this extension. The `yubikey-touch-detector` dependency itself is still required.
 
@@ -8,11 +8,12 @@ The standalone `yubikey-touch-sound` script that played a sound from a systemd u
 
 - Listens to the `yubikey-touch-detector` Unix socket for GPG, U2F/FIDO, and HMAC touch events.
 - Plays a configurable alert sound on touch request starts.
+- Shows optional native GNOME notifications with custom text, priority and independent GPG, U2F and HMAC filters.
 - Amplifies quiet sound files with `ffmpeg` and caches the result, with a linear volume gain up to `10.0`.
 - Falls back across `paplay`, `pw-play`, and `canberra-gtk-play` automatically, and uses the canberra bell when the configured file is unavailable.
 - Runs arbitrary custom shell commands on touch starts, touch finishes, and detector connection changes.
 - Shows a top-bar indicator that blinks while a touch is required, changes color per state, and exposes a status menu.
-- Provides detailed libadwaita preferences with three pages: **General**, **Sound**, and **Commands**.
+- Provides detailed libadwaita preferences with three pages: **General**, **Alerts**, and **Commands**.
 - Ships with English and Brazilian Portuguese translations.
 
 ## Dependency: yubikey-touch-detector
@@ -102,10 +103,23 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 - **Custom socket path**: leave empty for the default. Use an absolute path of at most 107 UTF-8 bytes after expanding `~/`. Invalid paths stop connection attempts until corrected.
 - **Display language**: follow the system locale or choose an explicit bundled language.
 
-### Sound page
+### Alerts page
+
+**Desktop notifications** and **Alert sound** have separate switches and filters. Enable either, both, or neither. By default, sound is on and notifications are off. The indicator and custom commands work independently of both switches.
+
+#### Desktop notifications
+
+- **Show desktop notifications**: show one native GNOME notification per pending touch reason. It closes when the request ends, the detector disconnects, the reason is disabled or the extension stops. GNOME may hide normal banners earlier.
+- **Critical priority**: request a critical banner even in Do Not Disturb mode. Normal priority is the default.
+- **Notify for**: choose GPG, U2F or HMAC independently of the audio filters.
+- **Notification title** and **Notification message**: enter plain text or leave either field empty for its translated default. **Preview request** shows the result for a sample request without sending a notification.
+
+For example, use `YubiKey: {reason}` as the title and `Touch the key to continue ({event}, {trigger}).` as the message. A GPG request replaces the fields with `GPG`, `GPG_1` and `gpg-start`. Unknown fields stay literal. Changes to text and priority apply to the next request.
+
+#### Alert sound
 
 - **Enable sound alert**: master switch for the built-in alert sound.
-- **Sound file**: path to an audio file; defaults to `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`.
+- **Sound file**: choose a local audio file with the folder button or enter an absolute or `~/` path. The reset button restores `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`. The notification banner adds no second sound.
 - **Test sound**: applies the pending sound file path and reports amplified playback, original playback, the fallback bell, or failure. You can test a sound even when automatic alerts are disabled.
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
@@ -146,6 +160,13 @@ Main schema: `org.gnome.shell.extensions.gnome-yubikey-action`
 | ----------------------------- | -------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `language`                    | string   | `''`                                                           | UI language code or empty to follow the system locale                             |
 | `detector-socket-path`        | string   | `''`                                                           | Socket path override; empty uses `$XDG_RUNTIME_DIR/yubikey-touch-detector.socket` |
+| `notification-enabled`        | bool     | `false`                                                        | Show native desktop notifications                                                 |
+| `notification-title`          | string   | `''`                                                           | Title template; empty uses the translated default                                 |
+| `notification-body`           | string   | `''`                                                           | Message template; empty uses the translated default                               |
+| `notification-critical`       | bool     | `false`                                                        | Use critical priority                                                             |
+| `notification-on-gpg`         | bool     | `true`                                                         | Notify on GPG touch requests                                                      |
+| `notification-on-u2f`         | bool     | `true`                                                         | Notify on U2F touch requests                                                      |
+| `notification-on-mac`         | bool     | `true`                                                         | Notify on HMAC touch requests                                                     |
 | `sound-enabled`               | bool     | `true`                                                         | Play alert sound on supported touch start events                                  |
 | `sound-file`                  | string   | `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga` | Audio file path                                                                   |
 | `sound-volume`                | double   | `5.0`                                                          | Linear volume gain, range `1.0` to `10.0`                                         |
@@ -206,7 +227,7 @@ gsettings --schemadir "$SCHEMADIR" get \
 
 These recipes are also shown in **Commands > Example commands**. Adapt paths, topics, and URLs before enabling them.
 
-Desktop notification:
+Desktop notification using a custom command (disable built-in notifications for the same reasons to avoid duplicates):
 
 ```sh
 notify-send -u critical "YubiKey" "Touch the security key to continue ($YUBIKEY_ACTION_REASON)"
@@ -237,7 +258,7 @@ Call a Home Assistant webhook or another local HTTP endpoint (replace the webhoo
 curl -fsS --max-time 5 -X POST -H 'Content-Type: application/json' -d '{"state":"on"}' http://homeassistant.local:8123/api/webhook/your-webhook-id
 ```
 
-Play a different sound for U2F/FIDO events (requires `paplay`; disable the built-in U2F alert under **Sound > Play alert for** to avoid overlapping sounds):
+Play a different sound for U2F/FIDO events (requires `paplay`; disable the built-in U2F alert under **Alerts > Play alert for** to avoid overlapping sounds):
 
 ```sh
 paplay ~/sounds/u2f.oga

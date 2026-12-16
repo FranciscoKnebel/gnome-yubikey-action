@@ -75,7 +75,9 @@ function parsePo(text) {
 }
 
 function placeholders(value) {
-  return (value.match(/%%|%(?:\d+\$)?[sdif]/g) ?? []).toSorted().join(",");
+  return (value.match(/%%|%(?:\d+\$)?[sdif]|\{(?:reason|event|trigger)\}/g) ?? [])
+    .toSorted()
+    .join(",");
 }
 
 const sourceStrings = extractSourceStrings();

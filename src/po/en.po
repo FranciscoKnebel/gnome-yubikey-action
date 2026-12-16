@@ -247,8 +247,8 @@ msgstr "Replace the webhook URL before enabling."
 msgid "Required dependency"
 msgstr "Required dependency"
 
-msgid "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
-msgstr "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds."
+msgid "Requires paplay. Disable the built-in U2F sound under Alerts to avoid overlapping sounds."
+msgstr "Requires paplay. Disable the built-in U2F sound under Alerts to avoid overlapping sounds."
 
 msgid "Resume media afterward"
 msgstr "Resume media afterward"
@@ -286,8 +286,53 @@ msgstr "Socket file found at %s"
 msgid "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
 msgstr "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below."
 
-msgid "Sound"
-msgstr "Sound"
+msgid "Alerts"
+msgstr "Alerts"
+
+msgid "Desktop notifications"
+msgstr "Desktop notifications"
+
+msgid "Show desktop notifications"
+msgstr "Show desktop notifications"
+
+msgid "Notifications and sound work independently. A notification closes when the touch request ends."
+msgstr "Notifications and sound work independently. A notification closes when the touch request ends."
+
+msgid "Touch your YubiKey to continue ({reason})."
+msgstr "Touch your YubiKey to continue ({reason})."
+
+msgid "Critical priority"
+msgstr "Critical priority"
+
+msgid "Show even when Do Not Disturb is on."
+msgstr "Show even when Do Not Disturb is on."
+
+msgid "Notify for"
+msgstr "Notify for"
+
+msgid "Notification title"
+msgstr "Notification title"
+
+msgid "Notification message"
+msgstr "Notification message"
+
+msgid "Available fields"
+msgstr "Available fields"
+
+msgid "Use {reason}, {event} or {trigger} in either field. Leave a field empty for its default."
+msgstr "Use {reason}, {event} or {trigger} in either field. Leave a field empty for its default."
+
+msgid "Preview request"
+msgstr "Preview request"
+
+msgid "Audio files"
+msgstr "Audio files"
+
+msgid "Choose sound file"
+msgstr "Choose sound file"
+
+msgid "Restore default sound"
+msgstr "Restore default sound"
 
 msgid "Sound file"
 msgstr "Sound file"

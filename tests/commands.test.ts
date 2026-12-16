@@ -91,7 +91,7 @@ describe("matchingRules", () => {
 
 describe("commandEnvironment", () => {
   it("exposes touch event metadata to custom commands", () => {
-    assert.deepEqual(commandEnvironment(touch("GPG_0")), {
+    assert.deepEqual(commandEnvironment(touch("GPG_0"), "gpg-stop"), {
       YUBIKEY_ACTION_EVENT: "GPG_0",
       YUBIKEY_ACTION_REASON: "gpg",
       YUBIKEY_ACTION_STATE: "stop",
@@ -99,8 +99,17 @@ describe("commandEnvironment", () => {
     });
   });
 
+  it("preserves aggregate triggers alongside the exact detector code", () => {
+    const start = commandEnvironment(touch("GPG_1"), "any-start");
+    const stop = commandEnvironment(touch("MAC_0"), "any-stop");
+    assert.equal(start.YUBIKEY_ACTION_TRIGGER, "any-start");
+    assert.equal(start.YUBIKEY_ACTION_EVENT, "GPG_1");
+    assert.equal(stop.YUBIKEY_ACTION_TRIGGER, "any-stop");
+    assert.equal(stop.YUBIKEY_ACTION_EVENT, "MAC_0");
+  });
+
   it("exposes detector connection metadata", () => {
-    assert.deepEqual(commandEnvironment(dispatchForConnectionChange(true)), {
+    assert.deepEqual(commandEnvironment(dispatchForConnectionChange(true), "detector-connected"), {
       YUBIKEY_ACTION_EVENT: "DETECTOR_CONNECTED",
       YUBIKEY_ACTION_REASON: "detector",
       YUBIKEY_ACTION_STATE: "connected",

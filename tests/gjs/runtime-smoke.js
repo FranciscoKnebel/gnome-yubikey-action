@@ -5,7 +5,10 @@ import System from "system";
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
 import { SoundPlayer } from "../../dist/helpers/sound-player.js";
+import { soundCacheFileName } from "../../dist/helpers/sound.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
+import { TouchNotifications } from "../../dist/ui/notifications.js";
+import { testNotificationTray } from "./notification-tray.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -24,7 +27,6 @@ const gjsTestDir = GLib.path_get_dirname(scriptPath);
 const testsDir = GLib.path_get_dirname(gjsTestDir);
 const repoRoot = GLib.path_get_dirname(testsDir);
 const fakeBinDir = GLib.build_filenamev([gjsTestDir, "bin"]);
-const fakeDetector = GLib.build_filenamev([gjsTestDir, "fake-detector.py"]);
 
 GLib.setenv("GSETTINGS_BACKEND", "memory", true);
 GLib.setenv("FAKE_PLAYER_LOG", playerLogPath, true);
@@ -39,6 +41,52 @@ const schema = schemaSource.lookup(SCHEMA_ID, false);
 if (!schema) throw new Error(`missing schema ${SCHEMA_ID}; run npm run schema:compile first`);
 
 const settings = new Gio.Settings({ settings_schema: schema });
+testNotificationTray();
+const visible = new Set();
+let shown = 0;
+const notifications = new TouchNotifications(settings, (content) => {
+  shown++;
+  visible.add(content);
+  return () => visible.delete(content);
+});
+const idle = { connected: true, activeReasons: new Set() };
+const gpg = { connected: true, activeReasons: new Set(["gpg"]) };
+const both = { connected: true, activeReasons: new Set(["gpg", "mac"]) };
+notifications.update(idle, gpg);
+assert(!visible.size, "notifications must default to off");
+settings.set_boolean("notification-enabled", true);
+settings.set_boolean("notification-critical", true);
+settings.set_string("notification-title", "{reason} {event}");
+settings.set_string("notification-body", "{trigger} <&> {unknown}");
+notifications.update(idle, gpg);
+notifications.update(gpg, gpg);
+const [first] = visible;
+assert(
+  shown === 1 &&
+    first.critical &&
+    first.title === "GPG GPG_1" &&
+    first.body === "gpg-start <&> {unknown}",
+  "incorrect or duplicate notification",
+);
+notifications.update(gpg, both);
+assert(visible.size === 2, "overlapping touch reasons should notify separately");
+notifications.update(both, gpg);
+assert(visible.size === 1 && visible.has(first), "stop dismissed another reason");
+settings.set_boolean("notification-on-gpg", false);
+assert(!visible.size, "turning off a reason must dismiss its notification");
+notifications.update(idle, gpg);
+assert(!visible.size, "disabled reason still notified");
+notifications.update(gpg, both);
+notifications.update(both, { connected: false, activeReasons: new Set() });
+assert(!visible.size, "disconnect left notifications behind");
+notifications.update(idle, both);
+settings.set_boolean("notification-enabled", false);
+assert(!visible.size, "master switch left notifications behind");
+settings.set_boolean("notification-enabled", true);
+notifications.update(idle, both);
+assert(visible.size === 1, "expected only HMAC");
+notifications.destroy();
+assert(!visible.size, "notification cleanup failed");
 settings.set_string("detector-socket-path", socketPath);
 settings.set_boolean("sound-enabled", true);
 settings.set_string("sound-file", fixture);
@@ -64,19 +112,10 @@ addRule(
   `printf 'stop:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`,
 );
 addRule("u2f-stop", `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`);
-addRule(
-  "mac-start",
-  `echo running >> "${commandLogPath}"; (sleep 1.5; echo survived >> "${commandLogPath}") & wait`,
-);
+addRule("mac-start", `sleep 15 & echo running:$! >> "${commandLogPath}"; wait`);
 addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
 addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
 store.destroy();
-
-const python = GLib.find_program_in_path("python3") ?? "/usr/bin/python3";
-const server = Gio.Subprocess.new(
-  [python, fakeDetector, socketPath, fixture],
-  Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE,
-);
 
 const waitStart = GLib.get_monotonic_time();
 while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
@@ -86,30 +125,80 @@ while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
   GLib.usleep(20_000);
 }
 
+const info = Gio.File.new_for_path(fixture).query_info(
+  "time::modified,time::modified-usec,standard::size",
+  Gio.FileQueryInfoFlags.NONE,
+  null,
+);
+const key = soundCacheFileName(
+  fixture,
+  5,
+  info.get_attribute_uint64("time::modified"),
+  info.get_attribute_uint32("time::modified-usec"),
+  info.get_size(),
+);
+const soundDir = GLib.build_filenamev([cacheDir, "gnome-yubikey-action", "sound"]);
+const emptyCache = GLib.build_filenamev([soundDir, key]);
+const oldEntries = JSON.parse(GLib.getenv("YUBIKEY_TEST_OLD_ENTRIES"));
+GLib.file_set_contents(emptyCache, "");
+
 const states = [];
 const controller = new TouchController({
   settings,
   extensionPath: GLib.build_filenamev([repoRoot, "src"]),
   onStateChange: (state) => {
     states.push({ connected: state.connected, reasons: [...state.activeReasons] });
+    if (state.activeReasons.has("mac") && state.activeReasons.has("u2f")) {
+      // MAC started first and is still waiting on the shared conversion.
+      settings.set_boolean("sound-on-mac", false);
+      GLib.file_set_contents(`${testDir}/release`, "");
+    }
   },
 });
 controller.start();
 
-const loop = new GLib.MainLoop(null, false);
-GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2600, () => {
-  controller.destroy();
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1600, () => {
+function readLines(path) {
+  if (!GLib.file_test(path, GLib.FileTest.EXISTS)) return [];
+  return new TextDecoder().decode(GLib.file_get_contents(path)[1]).trim().split("\n");
+}
+
+function waitUntil(condition, message) {
+  const loop = new GLib.MainLoop(null, false);
+  const deadline = GLib.get_monotonic_time() + 5_000_000;
+  let ready = false;
+  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 25, () => {
+    ready = condition();
+    if (!ready && GLib.get_monotonic_time() < deadline) return GLib.SOURCE_CONTINUE;
     loop.quit();
     return GLib.SOURCE_REMOVE;
   });
-  return GLib.SOURCE_REMOVE;
-});
-loop.run();
+  loop.run();
+  assert(ready, message);
+}
 
-const [okCommands, commandBytes] = GLib.file_get_contents(commandLogPath);
-assert(okCommands, "custom command log was not written");
-const commandLines = new TextDecoder().decode(commandBytes).trim().split("\n");
+try {
+  waitUntil(() => {
+    const commands = readLines(commandLogPath);
+    return (
+      commands.filter((line) => line === "connected").length >= 2 &&
+      commands.some((line) => /^running:\d+$/.test(line)) &&
+      readLines(playerLogPath).length >= 1
+    );
+  }, "timed out waiting for reconnect, child process and U2F playback");
+  waitUntil(
+    () => oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
+    "cache pruning did not finish before shutdown",
+  );
+} finally {
+  controller.destroy();
+}
+
+const commandLines = readLines(commandLogPath);
+const childPid = commandLines.find((line) => line.startsWith("running:")).split(":")[1];
+waitUntil(
+  () => !GLib.file_test(`/proc/${childPid}`, GLib.FileTest.EXISTS),
+  "command group was not stopped",
+);
 assert(
   commandLines.includes("connected"),
   `missing connected event: ${JSON.stringify(commandLines)}`,
@@ -125,10 +214,6 @@ assert(
 assert(commandLines.includes("u2f-stop"), "missing exact trigger");
 assert(commandLines.filter((line) => line === "connected").length === 2, "expected a reconnect");
 assert(
-  commandLines.includes("running") && !commandLines.includes("survived"),
-  "command group was not stopped",
-);
-assert(
   commandLines.includes("start:GPG_1:start"),
   `missing GPG start: ${JSON.stringify(commandLines)}`,
 );
@@ -137,18 +222,17 @@ assert(
   `expected one disconnect event: ${JSON.stringify(commandLines)}`,
 );
 
-const [okPlayer, playerBytes] = GLib.file_get_contents(playerLogPath);
-assert(okPlayer, "fake player was not invoked");
-const playerLines = new TextDecoder().decode(playerBytes).trim().split("\n");
-assert(playerLines.length === 3, `expected three sound plays, got ${JSON.stringify(playerLines)}`);
+const playerLines = readLines(playerLogPath);
 assert(
-  playerLines.every(
-    (line) =>
-      line.startsWith(`${cacheDir}/gnome-yubikey-action/sound/fixture-`) && line.endsWith(".wav"),
-  ),
+  playerLines.length === 1,
+  `expected only the enabled U2F alert, got ${JSON.stringify(playerLines)}`,
+);
+assert(
+  playerLines.every((line) => line === emptyCache),
   `unexpected sound file: ${JSON.stringify(playerLines)}`,
 );
-const wav = GLib.file_get_contents(playerLines[0])[1];
+const wav = GLib.file_get_contents(emptyCache)[1];
+assert(wav.length > 44, "empty cache entry was not replaced");
 const samples = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
 assert(samples.getInt16(wav.length - 2, true) === 500, "expected linear gain of 5");
 
@@ -202,6 +286,5 @@ assert(
   `missing fallback bell invocation: ${JSON.stringify(fallbackLines)}`,
 );
 
-server.force_exit();
 print("GJS runtime smoke test passed");
 System.exit(0);

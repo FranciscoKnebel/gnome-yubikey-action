@@ -31,27 +31,18 @@ function createLauncher(options: ProcessOptions): Gio.SubprocessLauncher {
   return launcher;
 }
 
-/** Starts a process and reaps it asynchronously without blocking the shell. */
+/** Starts a process. The caller owns its lifetime and must await wait_async. */
 export function spawnProcess(
   args: readonly string[],
-  options: ProcessOptions = {},
-  active?: Set<Gio.Subprocess>,
+  options: Pick<ProcessOptions, "cwd" | "env"> = {},
 ): Gio.Subprocess | null {
   if (args.length === 0) return null;
-  let subprocess: Gio.Subprocess;
   try {
-    subprocess = createLauncher(options).spawnv([...args]);
+    return createLauncher(options).spawnv([...args]);
   } catch (error) {
     logWarn("failed to spawn command", args[0], error instanceof Error ? error.message : error);
     return null;
   }
-
-  active?.add(subprocess);
-  void subprocess
-    .wait_async(null)
-    .catch(() => false)
-    .finally(() => active?.delete(subprocess));
-  return subprocess;
 }
 
 /** Runs a process to completion, returning true only when it exits successfully. */
@@ -59,15 +50,9 @@ export async function runProcess(
   args: readonly string[],
   options: ProcessOptions = {},
 ): Promise<boolean> {
-  if (args.length === 0) return false;
   if (options.cancellable?.is_cancelled()) return false;
-  let subprocess: Gio.Subprocess;
-  try {
-    subprocess = createLauncher(options).spawnv([...args]);
-  } catch (error) {
-    logWarn("failed to run command", args[0], error instanceof Error ? error.message : error);
-    return false;
-  }
+  const subprocess = spawnProcess(args, options);
+  if (!subprocess) return false;
 
   let timedOut = false;
   let timeoutId: number | null = null;

@@ -29,17 +29,20 @@ src/
 │   ├── log.ts                     # prefixed logging helpers
 │   ├── subprocess.ts              # Gio.Subprocess spawn/run wrappers with reaping/timeouts
 │   ├── socket-client.ts           # Gio Unix socket client with reconnect and cancellation
-│   ├── sound-player.ts            # on-demand ffmpeg conversion and player fallback chain
-│   ├── sound-cache.ts             # asynchronous WAV publication and retention
+│   ├── sound-player.ts            # playback validity and player fallback chain
+│   ├── sound-cache.ts             # shared ffmpeg conversion, WAV publication and retention
 │   ├── command-store.ts           # relocatable GSettings store for command rules
 │   └── command-runner.ts          # executes matching rules through /bin/sh -c
 └── ui/
     ├── labels.ts                  # translated trigger and reason labels
+    ├── indicator-state.ts         # pure display mode derived from detector state and preferences
     ├── indicator.ts               # PanelMenu.Button, blink timer, status menu
+    ├── notifications.ts           # notification templates, preview and per-reason lifecycle
+    ├── notification-tray.ts       # native GNOME Shell 45 and 46+ notification APIs
     └── prefs/
         ├── shared.ts              # bindings, combo helpers, list cleanup, text rows
         ├── general-page.ts        # indicator, detector dependency/status, language
-        ├── sound-page.ts          # sound enable/file/test/gain/triggers
+        ├── alerts-page.ts         # notification content, preview, sound file, gain and filters
         ├── commands-page.ts       # command rules list, env reference, examples
         └── examples.ts            # translated example recipes
 ```
@@ -64,6 +67,7 @@ DetectorSocketClient ──► EventParser (chunks -> GPG_1, U2F_0, ...)
         │
         ▼
 TouchController ──► active reason set ──► onStateChange ──► YubiKeyActionIndicator
+        │                                      └──► TouchNotifications ──► NotificationTray
         │
         ├──► shouldPlaySound ──► SoundPlayer ──► ffmpeg cache ──► paplay/pw-play/canberra
         │
@@ -71,6 +75,10 @@ TouchController ──► active reason set ──► onStateChange ──► Yu
 ```
 
 Socket connection changes are converted to synthetic `detector-connected` and `detector-disconnected` dispatch events. Active reasons are cleared before disconnect command dispatch. Reconnect attempts while already disconnected do not repeat the disconnect trigger.
+
+`TouchNotifications` compares active reasons across state changes. It opens a silent, transient GNOME notification for each newly active, enabled reason and dismisses it on stop, disconnect or disable. Preferences use the same template formatter for a local preview. Only `SoundPlayer` plays the built-in audio cue.
+
+Each touch start gets a unique request token. Stop, disconnect or a new start for the same reason invalidates pending playback without cancelling shared audio preparation.
 
 `CommandRunner` sets the trigger separately for each matching rule and tracks active `setsid` process groups until the shell exits or the controller is destroyed. New rules start disabled. The command editor only writes applied text to GSettings.
 

@@ -6,7 +6,7 @@ import System from "system";
 
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
-import { PreferencesWindow } from "../../dist/preferences-window.js";
+import { populatePreferencesWindow } from "../../dist/preferences-window.js";
 
 function find(widget, predicate) {
   if (predicate(widget)) return widget;
@@ -47,15 +47,41 @@ let failure = null;
 void (async () => {
   try {
     const window = new Adw.PreferencesWindow();
-    const prefs = new PreferencesWindow(GLib.build_filenamev([repoRoot, "dist"]));
-    const loaded = prefs.populate(window, settings);
+    const loaded = populatePreferencesWindow(
+      window,
+      settings,
+      GLib.build_filenamev([repoRoot, "dist"]),
+    );
     if (!window.get_visible_page()) throw new Error("Shell 45/46 requires a synchronous page");
     await loaded;
-    for (const title of ["Geral", "Som", "Comandos"]) {
+    for (const title of ["Geral", "Alertas", "Comandos"]) {
       if (!find(window, (w) => w instanceof Adw.PreferencesPage && w.title === title)) {
         throw new Error(`missing translated page: ${title}`);
       }
     }
+    const row = (title) =>
+      find(window, (w) => w instanceof Adw.PreferencesRow && w.title === title);
+    const preview = row("YubiKey Action");
+    if (preview.use_markup || preview.subtitle !== "Toque na sua YubiKey para continuar (GPG).") {
+      throw new Error("missing plain-text notification preview");
+    }
+    row("Mostrar notificações na área de trabalho").active = true;
+    row("Ativar alerta sonoro").active = false;
+    if (!settings.get_boolean("notification-enabled") || settings.get_boolean("sound-enabled")) {
+      throw new Error("notification and sound switches must be independent");
+    }
+    row("Título da notificação").text = "<{reason}> & {event}";
+    row("Mensagem da notificação").text = "{trigger} {reason} {reason}";
+    row("Solicitação para prévia").selected = 2;
+    if (preview.title !== "<HMAC> & MAC_1" || preview.subtitle !== "mac-start HMAC HMAC") {
+      throw new Error(`incorrect preview: ${preview.title} ${preview.subtitle}`);
+    }
+    const defaultFile = settings.get_string("sound-file");
+    settings.set_string("sound-file", "/tmp/test.oga");
+    find(window, (w) => w instanceof Gtk.Button && w.tooltip_text === "Restaurar som padrão").emit(
+      "clicked",
+    );
+    if (settings.get_string("sound-file") !== defaultFile) throw new Error("sound reset failed");
     const editor = find(window, (w) => w instanceof Gtk.TextView);
     const button = (label) => find(window, (w) => w instanceof Gtk.Button && w.label === label);
     const rule = store.settingsFor(ruleId);
@@ -63,12 +89,18 @@ void (async () => {
     const original = rule.get_string("command");
     editor.buffer.text = "echo draft";
     if (rule.get_string("command") !== original) throw new Error("draft became executable");
+    rule.set_string("command", "echo external");
+    if (editor.buffer.text !== "echo draft") throw new Error("external update replaced draft");
     button("Descartar").emit("clicked");
-    if (editor.buffer.text !== original) throw new Error("discard did not restore the command");
+    if (editor.buffer.text !== "echo external") throw new Error("discard ignored external update");
+    rule.set_string("command", original);
+    if (editor.buffer.text !== original) throw new Error("clean editor ignored external update");
     editor.buffer.text = "echo saved\necho done";
     button("Aplicar comando").emit("clicked");
     if (rule.get_string("command") !== "echo saved\necho done") throw new Error("apply failed");
     editor.buffer.text = "echo pending";
+    settings.set_string("language", "en");
+    settings.set_string("language", "pt_BR");
     settings.set_string("language", "en");
     while (window.get_visible_page()?.title !== "General") {
       await new Promise((resolve) =>

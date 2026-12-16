@@ -7,8 +7,9 @@ import * as PanelMenu from "resource:///org/gnome/shell/ui/panelMenu.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { DEFAULT_BLINK_INTERVAL_MS } from "../constants.js";
-import { indicatorMode, type DetectorState } from "../helpers/events.js";
+import type { DetectorState } from "../helpers/events.js";
 import { gettext as _ } from "../helpers/gettext.js";
+import { indicatorMode } from "./indicator-state.js";
 import { formatReasons } from "./labels.js";
 
 function isRealMenu(menu: PanelMenu.Button["menu"]): menu is PopupMenu.PopupMenu {

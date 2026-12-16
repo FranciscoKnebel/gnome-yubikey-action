@@ -4,7 +4,7 @@ import GLib from "gi://GLib";
 import { commandEnvironment, matchingRules, type CommandRule } from "./commands.js";
 import type { DispatchEvent } from "./events.js";
 import { logWarn } from "./log.js";
-import { findExecutable, spawnProcess } from "./subprocess.js";
+import { findExecutable, runProcess, spawnProcess } from "./subprocess.js";
 
 export class CommandRunner {
   private readonly _running = new Set<Gio.Subprocess>();
@@ -15,7 +15,7 @@ export class CommandRunner {
       if (!pid) continue;
       // Kill the leader even if setsid has not created its process group yet.
       process.force_exit();
-      spawnProcess(["/bin/kill", "-KILL", "--", `-${pid}`]);
+      void runProcess(["/bin/kill", "-KILL", "--", `-${pid}`]);
     }
     this._running.clear();
   }
@@ -33,14 +33,16 @@ export class CommandRunner {
 
     for (const rule of matching) {
       const env = commandEnvironment(event, rule.event);
-      const process = spawnProcess(
-        [setsid, "/bin/sh", "-c", rule.command],
-        { cwd, env },
-        this._running,
-      );
+      const process = spawnProcess([setsid, "/bin/sh", "-c", rule.command], { cwd, env });
       if (!process) {
         logWarn(`failed to start custom command "${rule.name || rule.id}" for ${event.trigger}`);
+        continue;
       }
+      this._running.add(process);
+      void process
+        .wait_async(null)
+        .catch(() => false)
+        .finally(() => this._running.delete(process));
     }
   }
 }

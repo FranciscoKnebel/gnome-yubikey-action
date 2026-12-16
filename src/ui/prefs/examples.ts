@@ -49,7 +49,7 @@ export function commandExamples(): CommandExample[] {
       trigger: _("U2F/FIDO touch request"),
       command: "paplay ~/sounds/u2f.oga",
       note: _(
-        "Requires paplay. Disable the built-in U2F alert under Sound to avoid overlapping sounds.",
+        "Requires paplay. Disable the built-in U2F sound under Alerts to avoid overlapping sounds.",
       ),
     },
     {

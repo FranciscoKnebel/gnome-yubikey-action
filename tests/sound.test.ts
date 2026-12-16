@@ -7,6 +7,7 @@ import {
   fallbackBellCommand,
   ffmpegArguments,
   formatVolume,
+  isSoundCacheFileName,
   playerCommandCandidates,
   shouldPlaySound,
   soundCacheFileName,
@@ -22,8 +23,6 @@ function touch(code: string): TouchDispatchEvent {
 function settings(overrides: Partial<SoundSettings> = {}): SoundSettings {
   return {
     enabled: true,
-    file: "/tmp/sound.oga",
-    volume: 5,
     onGpg: true,
     onU2f: true,
     onMac: true,
@@ -73,6 +72,23 @@ describe("volume helpers", () => {
 });
 
 describe("sound cache naming", () => {
+  it("only accepts complete cache keys for pruning", () => {
+    for (const gain of [1, 2.96, 10]) {
+      assert.ok(isSoundCacheFileName(soundCacheFileName("a".repeat(150), gain, 0, 999999, 0)));
+    }
+    const key = soundCacheFileName("/tmp/a b.ogg", 5, 1, 0, 2);
+    for (const invalid of [
+      "music.wav",
+      `${key}.tmp.wav`,
+      `!${key}`,
+      `a/${key}`,
+      key.replace("000000", "000"),
+      ...["1..2", "11", "0", "5.0"].map((gain) => key.replace("-x5-", `-x${gain}-`)),
+    ]) {
+      assert.equal(isSoundCacheFileName(invalid), false, invalid);
+    }
+  });
+
   it("includes a path hash, raw volume, mtime including microseconds, and size", () => {
     const name = soundCacheFileName(
       "/usr/share/sounds/message new!?.oga",

@@ -1,6 +1,7 @@
 import type Gio from "gi://Gio";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 
 import { EXTENSION_UUID } from "./constants.js";
 import type { DetectorState } from "./helpers/events.js";
@@ -8,6 +9,8 @@ import { configureTranslations } from "./helpers/gettext.js";
 import { logError } from "./helpers/log.js";
 import { TouchController } from "./runtime/touch-controller.js";
 import { YubiKeyActionIndicator } from "./ui/indicator.js";
+import { NotificationTray } from "./ui/notification-tray.js";
+import { TouchNotifications } from "./ui/notifications.js";
 
 type IndicatorBox = "left" | "right";
 
@@ -20,6 +23,8 @@ function resolveIndicatorBox(position: string): IndicatorBox {
 export default class YubiKeyActionExtension extends Extension {
   private _settings: Gio.Settings | null = null;
   private _controller: TouchController | null = null;
+  private _notifications: TouchNotifications | null = null;
+  private _tray: NotificationTray | null = null;
   private _indicator: InstanceType<typeof YubiKeyActionIndicator> | null = null;
   private _mountedPosition: IndicatorBox | null = null;
   private readonly _settingsSignalIds: number[] = [];
@@ -43,6 +48,9 @@ export default class YubiKeyActionExtension extends Extension {
     if (generation !== this._enableGeneration || this._settings !== settings) return;
 
     try {
+      const tray = new NotificationTray(MessageTray, Main.messageTray);
+      this._tray = tray;
+      this._notifications = new TouchNotifications(settings, (content) => tray.show(content));
       this._controller = new TouchController({
         settings,
         extensionPath: this.path,
@@ -82,6 +90,7 @@ export default class YubiKeyActionExtension extends Extension {
   }
 
   private _handleStateChange(state: DetectorState): void {
+    this._notifications?.update(this._state, state);
     this._state = state;
     this._indicator?.setState(state);
   }
@@ -133,6 +142,10 @@ export default class YubiKeyActionExtension extends Extension {
     const controller = this._controller;
     this._controller = null;
     controller?.destroy();
+    this._notifications?.destroy();
+    this._notifications = null;
+    this._tray?.destroy();
+    this._tray = null;
     this._unmountIndicator();
     this._state = INITIAL_STATE;
   }
