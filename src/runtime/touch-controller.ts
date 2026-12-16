@@ -152,8 +152,6 @@ export class TouchController {
   private _soundSettings(): SoundSettings {
     return {
       enabled: this._settings.get_boolean("sound-enabled"),
-      file: this._settings.get_string("sound-file"),
-      volume: this._settings.get_double("sound-volume"),
       onGpg: this._settings.get_boolean("sound-on-gpg"),
       onU2f: this._settings.get_boolean("sound-on-u2f"),
       onMac: this._settings.get_boolean("sound-on-mac"),

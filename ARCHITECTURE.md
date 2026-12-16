@@ -35,6 +35,7 @@ src/
 │   └── command-runner.ts          # executes matching rules through /bin/sh -c
 └── ui/
     ├── labels.ts                  # translated trigger and reason labels
+    ├── indicator-state.ts         # pure display mode derived from detector state and preferences
     ├── indicator.ts               # PanelMenu.Button, blink timer, status menu
     ├── notifications.ts           # notification templates, preview and per-reason lifecycle
     ├── notification-tray.ts       # native GNOME Shell 45 and 46+ notification APIs

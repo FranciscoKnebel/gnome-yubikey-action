@@ -14,6 +14,7 @@ with ZipFile(package_path) as bundle:
         "prefs.js",
         "preferences-window.js",
         "helpers/sound-cache.js",
+        "ui/indicator-state.js",
         "ui/notifications.js",
         "ui/notification-tray.js",
         "ui/prefs/alerts-page.js",

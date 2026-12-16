@@ -50,15 +50,6 @@ export interface DetectorState {
   readonly activeReasons: ReadonlySet<TouchReason>;
 }
 
-export function indicatorMode(
-  state: DetectorState,
-  showWhenIdle: boolean,
-): "unavailable" | "waiting" | "idle" | "hidden" {
-  if (!state.connected) return "unavailable";
-  if (state.activeReasons.size) return "waiting";
-  return showWhenIdle ? "idle" : "hidden";
-}
-
 const TOUCH_EVENT_TABLE = {
   GPG_1: { reason: "gpg", state: "start", trigger: "gpg-start" },
   GPG_0: { reason: "gpg", state: "stop", trigger: "gpg-stop" },

@@ -2,8 +2,6 @@ import type { TouchDispatchEvent, TouchReason } from "./events.js";
 
 export interface SoundSettings {
   readonly enabled: boolean;
-  readonly file: string;
-  readonly volume: number;
   readonly onGpg: boolean;
   readonly onU2f: boolean;
   readonly onMac: boolean;

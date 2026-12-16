@@ -1,6 +1,9 @@
 import { NotificationTray } from "../../dist/ui/notification-tray.js";
 
 class SignalTarget {
+  onDestroy = null;
+  closed = null;
+
   connect(signal, callback) {
     if (signal !== "destroy") throw new Error(`unexpected signal: ${signal}`);
     this.onDestroy = callback;
@@ -14,9 +17,12 @@ class SignalTarget {
 }
 
 class LegacySource extends SignalTarget {
+  last = null;
+
   constructor(title, iconName) {
     super();
     if (typeof title !== "string" || !iconName) throw new Error("expected positional source");
+    Object.seal(this);
   }
 
   showNotification(notification) {
@@ -25,18 +31,42 @@ class LegacySource extends SignalTarget {
 }
 
 class LegacyNotification extends SignalTarget {
+  #priority;
+  #transient;
+
   constructor(source, title, body) {
     super();
     if (!(source instanceof LegacySource)) throw new Error("expected positional notification");
     this.title = title;
     this.body = body;
+    Object.seal(this);
+  }
+
+  setUrgency(value) {
+    this.#priority = value;
+  }
+
+  get urgency() {
+    return this.#priority;
+  }
+
+  setTransient(value) {
+    this.#transient = value;
+  }
+
+  get isTransient() {
+    return this.#transient;
   }
 }
 
 class ModernSource extends SignalTarget {
-  constructor({ title, iconName }) {
+  last = null;
+
+  constructor({ title, iconName, ...extra }) {
     super();
-    if (!title || !iconName) throw new Error("expected source properties");
+    if (!title || !iconName || Object.keys(extra).length)
+      throw new Error("expected source properties");
+    Object.seal(this);
   }
 
   addNotification(notification) {
@@ -45,12 +75,13 @@ class ModernSource extends SignalTarget {
 }
 
 class ModernNotification extends SignalTarget {
-  constructor(props) {
+  constructor({ source, title, body, urgency, isTransient, useBodyMarkup, ...extra }) {
     super();
-    if (!(props.source instanceof ModernSource) || props.useBodyMarkup !== false) {
+    if (!(source instanceof ModernSource) || useBodyMarkup !== false || Object.keys(extra).length) {
       throw new Error("expected plain-text notification properties");
     }
-    Object.assign(this, props);
+    Object.assign(this, { title, body, urgency, isTransient });
+    Object.seal(this);
   }
 }
 

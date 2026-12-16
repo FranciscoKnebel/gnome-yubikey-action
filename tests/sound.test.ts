@@ -23,8 +23,6 @@ function touch(code: string): TouchDispatchEvent {
 function settings(overrides: Partial<SoundSettings> = {}): SoundSettings {
   return {
     enabled: true,
-    file: "/tmp/sound.oga",
-    volume: 5,
     onGpg: true,
     onU2f: true,
     onMac: true,
