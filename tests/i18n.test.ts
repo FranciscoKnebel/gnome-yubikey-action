@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+
+import { parseCatalog } from "../src/helpers/catalog.js";
+
+it("checks and packages the same translations in a directory containing shell characters", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "translations $USER "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = join(root, "scripts", "check-i18n.mjs");
+  const po = join(root, "src", "po");
+  const locale = join(root, "dist", "locale");
+  mkdirSync(join(root, "scripts"));
+  copyFileSync("scripts/check-i18n.mjs", script);
+  cpSync("src/po", po, { recursive: true });
+  writeFileSync(
+    join(root, "src", "example.ts"),
+    '_("Touch your YubiKey to continue ({reason}).");',
+  );
+
+  execFileSync(process.execPath, [script]);
+  assert.equal(existsSync(locale), false);
+  execFileSync(process.execPath, [script, "--compile"]);
+  const bytes = readFileSync(join(locale, "pt_BR", "LC_MESSAGES", "gnome-yubikey-action.mo"));
+  const entries = parseCatalog(bytes);
+  assert.equal(entries.get("LANGUAGE_NAME"), "Português (Brasil)");
+  assert.equal(
+    entries.get("Touch your YubiKey to continue ({reason})."),
+    "Toque na sua YubiKey para continuar ({reason}).",
+  );
+
+  const file = join(po, "pt_BR.po");
+  writeFileSync(file, readFileSync(file, "utf8").replace("continuar ({reason})", "continuar"));
+  for (const flags of [[], ["--compile"]]) {
+    const result = spawnSync(process.execPath, [script, ...flags], { encoding: "utf8" });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /placeholder mismatch/);
+  }
+});

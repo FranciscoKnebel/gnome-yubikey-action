@@ -60,6 +60,8 @@ describe("volume helpers", () => {
       "-y",
       "-v",
       "error",
+      "-abort_on",
+      "empty_output",
       "-protocol_whitelist",
       "file",
       "-i",

@@ -91,7 +91,7 @@ The main schema holds global UI, sound, indicator, and socket settings. Custom c
 - `tsc -p tsconfig.json` compiles `src/**/*.ts` to `dist/**/*.js` as ESM.
 - `scripts/build-tests.mjs` compiles pure modules and Node tests to CommonJS under `dist-test/`.
 - `scripts/copy-assets.mjs` copies metadata, stylesheet, icons, and schema XML into `dist/`.
-- `scripts/prepare-languages.mjs` compiles every `src/po/<code>.po` to `dist/locale/<code>/LC_MESSAGES/gnome-yubikey-action.mo` and writes `languages.json`.
+- `scripts/check-i18n.mjs` validates source strings, placeholders and every translation listed in `LINGUAS`. With `--compile` it also writes the checked catalogs and `languages.json` under `dist/locale/`.
 - `glib-compile-schemas` compiles schemas for source tests and for the packaged extension.
 - `scripts/check-package.py` validates required zip entries, metadata, version, and compiled translations.
 - `tests/gjs/run-runtime.py` isolates the cache before GJS starts. `runtime-smoke.js` exercises reconnection, command groups, per-rule triggers, live rule edits, WAV amplification and the missing-file bell fallback. `cache-failures.js` covers empty output and cancellation during conversion.

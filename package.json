@@ -15,7 +15,7 @@
     "build:tests": "node scripts/build-tests.mjs",
     "clean": "rm -rf dist dist-test",
     "schema:compile": "glib-compile-schemas --strict src/schemas",
-    "compile:mo": "node scripts/prepare-languages.mjs",
+    "compile:mo": "node scripts/check-i18n.mjs --compile",
     "copy:assets": "node scripts/copy-assets.mjs && npm run compile:mo",
     "typecheck:src": "tsc -p tsconfig.json --noEmit",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
