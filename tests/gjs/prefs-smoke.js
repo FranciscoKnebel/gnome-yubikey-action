@@ -130,7 +130,14 @@ void (async () => {
       "clicked",
     );
     if (settings.get_string("sound-file") !== defaultFile) throw new Error("sound reset failed");
-    const editor = find(window, (w) => w instanceof Gtk.TextView);
+    const commandEditor = (label) => {
+      const editor = find(window, (w) => w instanceof Gtk.TextView);
+      const caption = find(window, (w) => w instanceof Gtk.Label && w.label === label);
+      if (!editor || caption?.get_mnemonic_widget() !== editor)
+        throw new Error("command editor is missing its accessible label");
+      return editor;
+    };
+    const editor = commandEditor("Comando");
     const button = (label) => find(window, (w) => w instanceof Gtk.Button && w.label === label);
     const rule = store.settingsFor(ruleId);
     rule.set_boolean("enabled", true);
@@ -153,7 +160,7 @@ void (async () => {
     settings.set_string("language", "pt_BR");
     settings.set_string("language", "en");
     await until(() => window.get_visible_page()?.title === "General", "language change timed out");
-    const rebuilt = find(window, (w) => w instanceof Gtk.TextView);
+    const rebuilt = commandEditor("Command");
     if (
       rebuilt.buffer.text !== "echo pending" ||
       rule.get_string("command") !== "echo saved\necho done"

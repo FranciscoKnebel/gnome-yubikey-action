@@ -124,6 +124,7 @@ export const CommandExpanderRow = GObject.registerClass(
         monospace: true,
         accepts_tab: false,
       });
+      label.set_mnemonic_widget(textView);
       textView.buffer.text = drafts.get(rule.id) ?? rule.command;
 
       const actions = new Gtk.Box({ spacing: 6, halign: Gtk.Align.END });
