@@ -7,7 +7,7 @@ import { logError } from "./helpers/log.js";
 import { AlertsPreferencesPage } from "./ui/prefs/alerts-page.js";
 import { CommandsPreferencesPage } from "./ui/prefs/commands-page.js";
 import { GeneralPreferencesPage, type LanguageEntry } from "./ui/prefs/general-page.js";
-import { isDisposablePage } from "./ui/prefs/shared.js";
+import { cleanupWidget } from "./ui/prefs/shared.js";
 
 Gio._promisify(Gio.File.prototype, "load_contents_async", "load_contents_finish");
 
@@ -45,7 +45,7 @@ export async function populatePreferencesWindow(
   };
   const clear = () => {
     for (const page of pages.splice(0)) {
-      if (isDisposablePage(page)) page.cleanup();
+      cleanupWidget(page);
       window.remove(page);
     }
   };

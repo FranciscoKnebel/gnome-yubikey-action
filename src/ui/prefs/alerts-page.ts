@@ -10,7 +10,7 @@ import { SoundPlayer, type PlaybackResult } from "../../helpers/sound-player.js"
 import { reasonLabel } from "../labels.js";
 import { notificationContent } from "../notifications.js";
 import {
-  bindDoubleSpinRow,
+  bindSpinRow,
   bindEntryWithApply,
   bindSetting,
   createTextRow,
@@ -226,7 +226,7 @@ export const AlertsPreferencesPage = GObject.registerClass(
       testRow.add_suffix(testButton);
       group.add(testRow);
 
-      const volumeRow = bindDoubleSpinRow(
+      const volumeRow = bindSpinRow(
         this._settings,
         "sound-volume",
         _("Volume gain"),

@@ -6,6 +6,7 @@ import System from "system";
 
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
+import { gettext } from "../../dist/helpers/gettext.js";
 import { populatePreferencesWindow } from "../../dist/preferences-window.js";
 import { until } from "./until.js";
 
@@ -96,6 +97,17 @@ void (async () => {
     }
     const row = (title) =>
       find(window, (w) => w instanceof Adw.PreferencesRow && w.title === title);
+    const blink = row("Intervalo de piscar (ms)");
+    const volume = row("Ganho de volume");
+    if (blink.value !== 450 || volume.value !== 5)
+      throw new Error("spin row defaults differ from settings");
+    blink.value = 750;
+    volume.value = 2.5;
+    if (
+      settings.get_int("indicator-blink-interval-ms") !== 750 ||
+      settings.get_double("sound-volume") !== 2.5
+    )
+      throw new Error("spin row edits were not applied");
     await checkSocketStatus(settings, row("Socket do detector"));
     const preview = row("YubiKey Action");
     if (preview.use_markup || preview.subtitle !== "Toque na sua YubiKey para continuar (GPG).") {
@@ -136,6 +148,8 @@ void (async () => {
     if (rule.get_string("command") !== "echo saved\necho done") throw new Error("apply failed");
     editor.buffer.text = "echo pending";
     settings.set_string("language", "en");
+    if (gettext("Alerts") !== "Alertas")
+      throw new Error("active translations cleared during reload");
     settings.set_string("language", "pt_BR");
     settings.set_string("language", "en");
     await until(() => window.get_visible_page()?.title === "General", "language change timed out");
@@ -146,6 +160,18 @@ void (async () => {
     ) {
       throw new Error("language change lost or published the pending draft");
     }
+    settings.set_string("language", "pt_BR");
+    await until(
+      () => window.get_visible_page()?.title === "Geral",
+      "Portuguese catalog did not load",
+    );
+    settings.set_string("language", "missing");
+    if (gettext("Alerts") !== "Alertas")
+      throw new Error("pending fallback cleared the active catalog");
+    await until(
+      () => window.get_visible_page()?.title === "General",
+      "missing catalog did not fall back",
+    );
     window.emit("close-request");
     if (window.get_visible_page()) throw new Error("page still attached after cleanup");
     store.destroy();

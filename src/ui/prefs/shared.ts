@@ -3,23 +3,13 @@ import Gio from "gi://Gio";
 import type GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
 
-export interface DisposablePage {
-  cleanup(): void;
-}
-
 export interface SettingsBinding {
   target: GObject.Object;
   property: string;
 }
 
-export function isDisposablePage(
-  page: Adw.PreferencesPage,
-): page is Adw.PreferencesPage & DisposablePage {
-  return "cleanup" in page && typeof page.cleanup === "function";
-}
-
-function isDisposableWidget(widget: Gtk.Widget): widget is Gtk.Widget & DisposablePage {
-  return "cleanup" in widget && typeof widget.cleanup === "function";
+export function cleanupWidget(widget: Gtk.Widget): void {
+  if ("cleanup" in widget && typeof widget.cleanup === "function") widget.cleanup();
 }
 
 export function bindSetting(
@@ -44,7 +34,7 @@ export function clearListBox(listBox: Gtk.ListBox): void {
   let child = listBox.get_first_child();
   while (child) {
     const next = child.get_next_sibling();
-    if (isDisposableWidget(child)) child.cleanup();
+    cleanupWidget(child);
     listBox.remove(child);
     child = next;
   }
@@ -110,29 +100,7 @@ export function bindEntryWithApply(
   return apply;
 }
 
-export function bindIntSpinRow(
-  settings: Gio.Settings,
-  key: string,
-  title: string,
-  subtitle: string,
-  lower: number,
-  upper: number,
-  step: number,
-  bindings: SettingsBinding[],
-): Adw.SpinRow {
-  const adjustment = new Gtk.Adjustment({
-    lower,
-    upper,
-    step_increment: step,
-    page_increment: step * 5,
-    value: settings.get_int(key),
-  });
-  const row = new Adw.SpinRow({ title, subtitle, adjustment, digits: 0 });
-  bindSetting(settings, key, adjustment, "value", bindings);
-  return row;
-}
-
-export function bindDoubleSpinRow(
+export function bindSpinRow(
   settings: Gio.Settings,
   key: string,
   title: string,
@@ -148,7 +116,6 @@ export function bindDoubleSpinRow(
     upper,
     step_increment: step,
     page_increment: step * 5,
-    value: settings.get_double(key),
   });
   const row = new Adw.SpinRow({ title, subtitle, adjustment, digits });
   bindSetting(settings, key, adjustment, "value", bindings);

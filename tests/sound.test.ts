@@ -76,6 +76,13 @@ describe("volume helpers", () => {
 });
 
 describe("sound cache naming", () => {
+  it("prunes long legacy names while restricting the current format to 128 stem characters", () => {
+    const name = `${"a".repeat(140)}-12345678-x5-123.000000-42`;
+    assert.equal(isSoundCacheFileName(`${name}.wav`), true);
+    assert.equal(isSoundCacheFileName(`${name}-v2.wav`), false);
+    assert.equal(isSoundCacheFileName(`${name}.tmp.wav`), false);
+  });
+
   it("only accepts complete cache keys for pruning", () => {
     for (const gain of [1, 2.96, 10]) {
       assert.ok(isSoundCacheFileName(soundCacheFileName("a".repeat(150), gain, 0, 999999, 0)));

@@ -10,7 +10,7 @@ import { isValidSocketPath, resolveDetectorSocketPath } from "../../helpers/path
 import {
   bindEntryWithApply,
   bindEnumCombo,
-  bindIntSpinRow,
+  bindSpinRow,
   bindSetting,
   createTextRow,
   unbindSettings,
@@ -126,7 +126,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
       );
       group.add(positionRow);
 
-      const blinkRow = bindIntSpinRow(
+      const blinkRow = bindSpinRow(
         this._settings,
         "indicator-blink-interval-ms",
         _("Blink interval (ms)"),
@@ -134,6 +134,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
         100,
         2000,
         50,
+        0,
         this._bindings,
       );
       group.add(blinkRow);
