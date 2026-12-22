@@ -34,6 +34,9 @@ msgstr "Arquivo original reproduzido sem amplificação."
 msgid "Played the fallback bell. Check the sound file and players."
 msgstr "O sino de reserva foi reproduzido. Verifique o arquivo de som e os reprodutores."
 
+msgid "Playback timed out. Try a shorter sound or check the audio player."
+msgstr "A reprodução atingiu o limite de tempo. Tente um som mais curto ou verifique o reprodutor de áudio."
+
 msgid "Use an absolute socket path of at most 107 bytes after expanding ~/."
 msgstr "Use um caminho absoluto para o socket com no máximo 107 bytes após expandir ~/."
 

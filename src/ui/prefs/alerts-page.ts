@@ -165,6 +165,9 @@ export const AlertsPreferencesPage = GObject.registerClass(
         case "bell":
           row.subtitle = _("Played the fallback bell. Check the sound file and players.");
           break;
+        case "timeout":
+          row.subtitle = _("Playback timed out. Try a shorter sound or check the audio player.");
+          break;
         case "failed":
           row.subtitle = _("Could not play the test sound. Check the file path and the journal.");
       }

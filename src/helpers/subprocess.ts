@@ -45,14 +45,14 @@ export function spawnProcess(
   }
 }
 
-/** Runs a process to completion, returning true only when it exits successfully. */
+/** Wait for the child to exit even if it is cancelled or exceeds its deadline. */
 export async function runProcess(
   args: readonly string[],
   options: ProcessOptions = {},
-): Promise<boolean> {
-  if (options.cancellable?.is_cancelled()) return false;
+): Promise<"success" | "failed" | "timeout"> {
+  if (options.cancellable?.is_cancelled()) return "failed";
   const subprocess = spawnProcess(args, options);
-  if (!subprocess) return false;
+  if (!subprocess) return "failed";
 
   let timedOut = false;
   let timeoutId: number | null = null;
@@ -79,12 +79,13 @@ export async function runProcess(
   try {
     await subprocess.wait_async(null);
   } catch {
-    return false;
+    return "failed";
   } finally {
     clearTimeoutSource();
     if (cancelId) cancellable?.disconnect(cancelId);
   }
 
-  if (timedOut || cancellable?.is_cancelled()) return false;
-  return subprocess.get_successful();
+  if (cancellable?.is_cancelled()) return "failed";
+  if (timedOut) return "timeout";
+  return subprocess.get_successful() ? "success" : "failed";
 }

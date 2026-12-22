@@ -34,6 +34,9 @@ msgstr "Played the original file without amplification."
 msgid "Played the fallback bell. Check the sound file and players."
 msgstr "Played the fallback bell. Check the sound file and players."
 
+msgid "Playback timed out. Try a shorter sound or check the audio player."
+msgstr "Playback timed out. Try a shorter sound or check the audio player."
+
 msgid "Use an absolute socket path of at most 107 bytes after expanding ~/."
 msgstr "Use an absolute socket path of at most 107 bytes after expanding ~/."
 

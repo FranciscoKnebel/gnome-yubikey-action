@@ -1,3 +1,10 @@
 #!/bin/sh
 printf '%s\n' "$*" >> "${FAKE_PLAYER_LOG:?}"
+case "$1" in
+  */timeout.wav)
+    echo "$$" > "$FAKE_PLAYER_LOG.pid"
+    exec /bin/sleep 15
+    ;;
+  */broken.wav) exit 1 ;;
+esac
 exit 0

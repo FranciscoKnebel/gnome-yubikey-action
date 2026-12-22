@@ -8,15 +8,17 @@ import { SoundCache } from "./sound-cache.js";
 import { clampVolume, fallbackBellCommand, playerCommandCandidates } from "./sound.js";
 import { findExecutable, runProcess } from "./subprocess.js";
 
-export type PlaybackResult = "amplified" | "original" | "bell" | "failed";
+export type PlaybackResult = "amplified" | "original" | "bell" | "timeout" | "failed";
 
 export class SoundPlayer {
   private readonly _settings: Gio.Settings;
+  private readonly _timeoutMs: number;
   private readonly _cancellable = new Gio.Cancellable();
   private readonly _cache = new SoundCache(this._cancellable);
 
-  constructor(settings: Gio.Settings) {
+  constructor(settings: Gio.Settings, timeoutMs = SOUND_PROCESS_TIMEOUT_MS) {
     this._settings = settings;
+    this._timeoutMs = timeoutMs;
   }
 
   destroy(): void {
@@ -30,27 +32,32 @@ export class SoundPlayer {
     const expired = () => this._cancellable.is_cancelled() || !isCurrent();
     if (expired()) return "failed";
     const canberra = findExecutable("canberra-gtk-play") ?? undefined;
-    const run = (args: string[]) =>
-      runProcess(args, {
-        timeoutMs: SOUND_PROCESS_TIMEOUT_MS,
-        cancellable: this._cancellable,
-      });
+    const attempts: { args: string[]; result: PlaybackResult }[] = [];
     if (path) {
       const players = {
         paplay: findExecutable("paplay") ?? undefined,
         pwPlay: findExecutable("pw-play") ?? undefined,
         canberra,
       };
-      for (const command of playerCommandCandidates(players, path)) {
-        if (await run(command)) return path === source ? "original" : "amplified";
-        if (expired()) return "failed";
+      for (const args of playerCommandCandidates(players, path)) {
+        attempts.push({ args, result: path === source ? "original" : "amplified" });
       }
     }
     const bell = fallbackBellCommand(canberra);
-    if (bell && (await run(bell))) return "bell";
-    if (!expired()) {
-      logWarn("no audio player succeeded; check paplay, pw-play or canberra-gtk-play");
+    if (bell) attempts.push({ args: bell, result: "bell" });
+    for (const { args, result } of attempts) {
+      const status = await runProcess(args, {
+        timeoutMs: this._timeoutMs,
+        cancellable: this._cancellable,
+      });
+      if (status === "success") return result;
+      if (expired()) return "failed";
+      if (status === "timeout") {
+        logWarn("audio player timed out, stopping playback");
+        return "timeout";
+      }
     }
+    logWarn("no audio player succeeded; check paplay, pw-play or canberra-gtk-play");
     return "failed";
   }
 }

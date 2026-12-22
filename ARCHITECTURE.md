@@ -78,7 +78,7 @@ Socket connection changes are converted to synthetic `detector-connected` and `d
 
 `TouchNotifications` compares active reasons across state changes. It opens a silent, transient GNOME notification for each newly active, enabled reason and dismisses it on stop, disconnect or disable. The tray creates a new source after Shell destroys the last one. Preferences use the same template formatter for a local preview. Only `SoundPlayer` plays the built-in audio cue.
 
-Each touch start gets a unique request token. Stop, disconnect or a new start for the same reason invalidates pending playback without cancelling shared audio preparation.
+Each touch start gets a unique request token. Stop, disconnect or a new start for the same reason invalidates pending playback without cancelling shared audio preparation. A player error advances to the next candidate. A timeout ends the attempt sequence because the player may already have played part of the alert.
 
 `CommandRunner` sets the trigger separately for each matching rule and tracks active `setsid` process groups until the shell exits or the controller is destroyed. New rules start disabled. The command editor only writes applied text to GSettings.
 
@@ -94,6 +94,6 @@ The main schema holds global UI, sound, indicator, and socket settings. Custom c
 - `scripts/check-i18n.mjs` validates source strings, placeholders and every translation listed in `LINGUAS`. With `--compile` it also writes the checked catalogs and `languages.json` under `dist/locale/`.
 - `glib-compile-schemas` compiles schemas for source tests and for the packaged extension.
 - `scripts/check-package.py` validates required zip entries, metadata, version, and compiled translations.
-- `tests/gjs/run-runtime.py` isolates the cache before GJS starts. `runtime-smoke.js` exercises reconnection, command groups, per-rule triggers, live rule edits, WAV amplification and the missing-file bell fallback. `cache-failures.js` covers empty output and cancellation during conversion.
+- `tests/gjs/run-runtime.py` isolates the cache before GJS starts. `runtime-smoke.js` exercises reconnection, command groups, per-rule triggers, live rule edits, WAV amplification, playback timeouts and fallback order. `cache-failures.js` covers empty output and cancellation during conversion.
 - `tests/gjs/prefs-smoke.js` exercises the synchronous page, translated pages, socket detection, multiline command drafts, language changes and cleanup.
 - `tests/shell/run.py` runs the packaged extension in a headless GNOME Shell session. A temporary Unix socket drives real panel and message tray state changes.

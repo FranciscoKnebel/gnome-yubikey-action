@@ -43,10 +43,11 @@ async function isNonemptyFile(file: Gio.File, cancel: Gio.Cancellable): Promise<
 }
 
 async function prepareDirectory(path: string, cancel: Gio.Cancellable): Promise<boolean> {
-  return runProcess(["/bin/mkdir", "-p", "-m", "700", "--", path], {
+  const result = await runProcess(["/bin/mkdir", "-p", "-m", "700", "--", path], {
     cancellable: cancel,
     timeoutMs: 3000,
   });
+  return result === "success";
 }
 
 async function publishCache(
@@ -58,11 +59,13 @@ async function publishCache(
   if (!path) return false;
   // Same-directory rename replaces empty entries atomically, including on
   // Shell 45 where the async Gio move binding is unavailable.
-  const moved = await runProcess(["/bin/mv", "-fT", "--", tempPath, path], {
+  const result = await runProcess(["/bin/mv", "-fT", "--", tempPath, path], {
     cancellable: cancel,
     timeoutMs: 3000,
   });
-  return moved || (!cancel.is_cancelled() && (await isNonemptyFile(destination, cancel)));
+  return (
+    result === "success" || (!cancel.is_cancelled() && (await isNonemptyFile(destination, cancel)))
+  );
 }
 
 async function pruneCache(
@@ -177,7 +180,7 @@ export class SoundCache {
         cancellable: cancel,
       });
       ready =
-        converted &&
+        converted === "success" &&
         (await isNonemptyFile(temp, cancel)) &&
         (await publishCache(tempPath, destination, cancel));
     } finally {

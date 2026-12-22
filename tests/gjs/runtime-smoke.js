@@ -285,36 +285,40 @@ assert(
 );
 
 GLib.unlink(fixture);
-const fallbackPlayer = new SoundPlayer(settings);
-let fallbackPlayed = false;
-let fallbackError = null;
-const fallbackLoop = new GLib.MainLoop(null, false);
-void fallbackPlayer
-  .play()
-  .then((played) => {
-    fallbackPlayed = played;
-  })
-  .catch((error) => {
-    fallbackError = error;
-  })
-  .finally(() => {
-    fallbackPlayer.destroy();
-    fallbackLoop.quit();
-  });
-GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
-  fallbackLoop.quit();
-  return GLib.SOURCE_REMOVE;
-});
-fallbackLoop.run();
-assert(fallbackError === null, `fallback player failed: ${JSON.stringify(fallbackError)}`);
-assert(fallbackPlayed === "bell", "missing sound file did not fall back to canberra bell");
-const [okFallbackLog, fallbackBytes] = GLib.file_get_contents(playerLogPath);
-assert(okFallbackLog, "missing fallback player log");
-const fallbackLines = new TextDecoder().decode(fallbackBytes).trim().split("\n");
-assert(
-  fallbackLines.some((line) => line.startsWith("canberra -i bell")),
-  `missing fallback bell invocation: ${JSON.stringify(fallbackLines)}`,
-);
+const player = new SoundPlayer(settings, 500);
+try {
+  GLib.unlink(playerLogPath);
+  assert((await player.play()) === "bell", "missing sound file did not fall back to the bell");
+  assert(readLines(playerLogPath).join("\n") === "canberra -i bell", "expected only the bell");
+
+  settings.set_double("sound-volume", 1);
+  const broken = `${testDir}/broken.wav`;
+  GLib.file_set_contents(broken, "invalid audio");
+  settings.set_string("sound-file", broken);
+  GLib.unlink(playerLogPath);
+  assert((await player.play()) === "bell", "file player failures did not trigger the bell");
+  assert(
+    readLines(playerLogPath).join("\n") ===
+      [broken, `pw-play ${broken}`, `canberra -f ${broken}`, "canberra -i bell"].join("\n"),
+    "unexpected fallback order",
+  );
+
+  const slow = `${testDir}/timeout.wav`;
+  GLib.file_set_contents(slow, wav);
+  settings.set_string("sound-file", slow);
+  GLib.unlink(playerLogPath);
+  const result = await player.play();
+  const attempts = readLines(playerLogPath);
+  assert(
+    attempts.length === 1 && attempts[0] === slow,
+    `retried after timeout: ${JSON.stringify(attempts)}`,
+  );
+  assert(result === "timeout", `unexpected timeout result: ${result}`);
+  const [pid] = readLines(`${playerLogPath}.pid`);
+  assert(pid && !GLib.file_test(`/proc/${pid}`, GLib.FileTest.EXISTS), "player still running");
+} finally {
+  player.destroy();
+}
 
 print("GJS runtime smoke test passed");
 System.exit(0);
