@@ -49,6 +49,10 @@ function parsePo(text) {
   let field;
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
+    // Runtime gettext looks up plain singular msgids only.
+    if (/^(?:msgctxt|msgid_plural|msgstr\[)/.test(trimmed)) {
+      throw new Error("Contextual and plural translations are not supported by the extension");
+    }
     if (trimmed.startsWith("#,") && /\bfuzzy\b/.test(trimmed)) {
       throw new Error("Fuzzy translations are excluded from compiled catalogs");
     }

@@ -27,7 +27,7 @@ it("checks and packages the same translations in a directory containing shell ch
   cpSync("src/po", po, { recursive: true });
   writeFileSync(
     join(root, "src", "example.ts"),
-    '_("Touch your YubiKey to continue ({reason}).");',
+    '_("Alerts"); _("Touch your YubiKey to continue ({reason}).");',
   );
 
   execFileSync(process.execPath, [script]);
@@ -42,10 +42,20 @@ it("checks and packages the same translations in a directory containing shell ch
   );
 
   const file = join(po, "pt_BR.po");
-  writeFileSync(file, readFileSync(file, "utf8").replace("continuar ({reason})", "continuar"));
-  for (const flags of [[], ["--compile"]]) {
-    const result = spawnSync(process.execPath, [script, ...flags], { encoding: "utf8" });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /placeholder mismatch/);
+  const original = readFileSync(file, "utf8");
+  const invalid = [
+    [original.replace("continuar ({reason})", "continuar"), /placeholder mismatch/],
+    [
+      original.replace('msgid "Alerts"', 'msgctxt "preferences"\nmsgid "Alerts"'),
+      /context|missing or empty translation for "Alerts"/i,
+    ],
+  ] as const;
+  for (const [catalog, expected] of invalid) {
+    writeFileSync(file, catalog);
+    for (const flags of [[], ["--compile"]]) {
+      const result = spawnSync(process.execPath, [script, ...flags], { encoding: "utf8" });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, expected);
+    }
   }
 });

@@ -107,17 +107,20 @@ function addRule(event, command) {
 }
 addRule(
   "any-start",
-  `printf 'start:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_STATE" >> "${commandLogPath}"`,
+  `printf 'start:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_STATE" >> "$YUBIKEY_TEST_ROOT/commands.log"`,
 );
 addRule(
   "any-stop",
-  `printf 'stop:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`,
+  `printf 'stop:%s:%s\\n' "$YUBIKEY_ACTION_EVENT" "$YUBIKEY_ACTION_TRIGGER" >> "$YUBIKEY_TEST_ROOT/commands.log"`,
 );
-addRule("u2f-stop", `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPath}"`);
-addRule("mac-start", `sleep 15 & echo running:$! >> "${commandLogPath}"; wait`);
-addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
-addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
-const record = (text) => `echo ${text} >> "${commandLogPath}"`;
+addRule(
+  "u2f-stop",
+  `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "$YUBIKEY_TEST_ROOT/commands.log"`,
+);
+addRule("mac-start", `sleep 15 & echo running:$! >> "$YUBIKEY_TEST_ROOT/commands.log"; wait`);
+addRule("detector-connected", `printf 'connected\\n' >> "$YUBIKEY_TEST_ROOT/commands.log"`);
+addRule("detector-disconnected", `printf 'disconnected\\n' >> "$YUBIKEY_TEST_ROOT/commands.log"`);
+const record = (text) => `echo ${text} >> "$YUBIKEY_TEST_ROOT/commands.log"`;
 const disabled = addRule("mac-start", record("stale-disabled"));
 const removed = addRule("mac-start", record("stale-removed"));
 const changed = addRule("mac-start", record("stale-command"));
@@ -146,6 +149,15 @@ const soundDir = GLib.build_filenamev([cacheDir, "gnome-yubikey-action", "sound"
 const emptyCache = GLib.build_filenamev([soundDir, key]);
 const oldEntries = JSON.parse(GLib.getenv("YUBIKEY_TEST_OLD_ENTRIES"));
 GLib.file_set_contents(emptyCache, "");
+// Older converters accepted WAV headers with no packets. Never play an old entry.
+const legacyCache = GLib.build_filenamev([soundDir, key.replace(/-v2\.wav$/, ".wav")]);
+GLib.file_set_contents(legacyCache, GLib.file_get_contents(`${testDir}/no-samples.wav`)[1]);
+Gio.File.new_for_path(legacyCache).set_attribute_uint64(
+  "time::modified",
+  1,
+  Gio.FileQueryInfoFlags.NONE,
+  null,
+);
 
 const states = [];
 const controller = new TouchController({
@@ -200,7 +212,9 @@ try {
     );
   }, "timed out waiting for reconnect, child process and U2F playback");
   waitUntil(
-    () => oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
+    () =>
+      !GLib.file_test(legacyCache, GLib.FileTest.EXISTS) &&
+      oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
     "cache pruning did not finish before shutdown",
   );
 } finally {

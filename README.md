@@ -124,7 +124,7 @@ For example, use `YubiKey: {reason}` as the title and `Touch the key to continue
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
 
-Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the source path hash, gain, modification time and size. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
+Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the cache format version, source path hash, gain, modification time and size. The extension regenerates older entries on demand. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
 
 The converter accepts only the `file` input protocol. If `ffmpeg` is missing, fails or produces no audio samples, the extension logs a warning and plays the original file. If the file is unavailable or all file players fail, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
 

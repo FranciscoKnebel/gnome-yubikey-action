@@ -58,12 +58,13 @@ export function soundCacheFileName(
   const pathHash = hashString(soundFile);
   const cacheVolume = String(clampVolume(volume));
   const usec = String(Math.max(0, Math.trunc(mtimeUsec))).padStart(6, "0");
-  return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}.wav`;
+  // v1 could contain a WAV header without any samples. Only prune those entries.
+  return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}-v2.wav`;
 }
 
 export function isSoundCacheFileName(name: string): boolean {
   const match =
-    /^[A-Za-z0-9._-]{1,128}-[0-9a-f]{8}-x(\d+(?:\.\d+)?)-(?:0|[1-9]\d*)\.\d{6}-(?:0|[1-9]\d*)\.wav$/.exec(
+    /^[A-Za-z0-9._-]{1,128}-[0-9a-f]{8}-x(\d+(?:\.\d+)?)-(?:0|[1-9]\d*)\.\d{6}-(?:0|[1-9]\d*)(?:-v2)?\.wav$/.exec(
       name,
     );
   const gain = match?.[1];

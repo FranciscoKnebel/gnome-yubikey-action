@@ -8,7 +8,7 @@ import wave
 from pathlib import Path
 
 # GLib can cache XDG_CACHE_HOME before the JS module starts running.
-with tempfile.TemporaryDirectory(prefix="yubikey-action-") as root:
+with tempfile.TemporaryDirectory(prefix="yubikey $USER ") as root:
     env = dict(
         os.environ, GSETTINGS_BACKEND="memory", XDG_CACHE_HOME=root, YUBIKEY_TEST_ROOT=root
     )

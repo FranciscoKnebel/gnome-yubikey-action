@@ -81,7 +81,11 @@ describe("sound cache naming", () => {
       assert.ok(isSoundCacheFileName(soundCacheFileName("a".repeat(150), gain, 0, 999999, 0)));
     }
     const key = soundCacheFileName("/tmp/a b.ogg", 5, 1, 0, 2);
+    const legacy = key.replace(/-v2\.wav$/, ".wav");
+    assert.notEqual(key, legacy);
+    assert.ok(isSoundCacheFileName(legacy));
     for (const invalid of [
+      key.replace("-v2.wav", "-v3.wav"),
       "music.wav",
       `${key}.tmp.wav`,
       `!${key}`,
@@ -101,9 +105,12 @@ describe("sound cache naming", () => {
       123,
       1234,
     );
-    assert.match(name, /^message_new__-[0-9a-f]{8}-x5-1700000000\.000123-1234\.wav$/);
-    assert.match(soundCacheFileName("noextension", 2.5, 10, 0, 20), /-x2\.5-10\.000000-20\.wav$/);
-    assert.match(soundCacheFileName("/", 5, 1, 0, 2), /^sound-[0-9a-f]{8}-x5-1\.000000-2\.wav$/);
+    assert.match(name, /^message_new__-[0-9a-f]{8}-x5-1700000000\.000123-1234-v2\.wav$/);
+    assert.match(
+      soundCacheFileName("noextension", 2.5, 10, 0, 20),
+      /-x2\.5-10\.000000-20-v2\.wav$/,
+    );
+    assert.match(soundCacheFileName("/", 5, 1, 0, 2), /^sound-[0-9a-f]{8}-x5-1\.000000-2-v2\.wav$/);
   });
 
   it("distinguishes nearby gains, source paths, and sub-second mtimes", () => {
