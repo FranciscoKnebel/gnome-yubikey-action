@@ -276,8 +276,8 @@ export const CommandsPreferencesPage = GObject.registerClass(
         }
       };
 
+      this._signalIds.push(this._settings.connect("changed::command-order", render));
       render();
-      this._signalIds.push(settingsOrderSignal(this._settings, render));
       group.add(listBox);
       return group;
     }
@@ -323,7 +323,3 @@ export const CommandsPreferencesPage = GObject.registerClass(
     }
   },
 );
-
-function settingsOrderSignal(settings: Gio.Settings, render: () => void): number {
-  return settings.connect("changed::command-order", render);
-}

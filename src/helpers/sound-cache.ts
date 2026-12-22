@@ -27,7 +27,7 @@ async function soundSourceInfo(path: string, cancel: Gio.Cancellable): Promise<G
   return info;
 }
 
-async function cached(file: Gio.File, cancel: Gio.Cancellable): Promise<boolean> {
+async function isNonemptyFile(file: Gio.File, cancel: Gio.Cancellable): Promise<boolean> {
   try {
     const info = await file.query_info_async(
       "standard::type,standard::size",
@@ -62,7 +62,7 @@ async function publishCache(
     cancellable: cancel,
     timeoutMs: 3000,
   });
-  return moved || (!cancel.is_cancelled() && (await cached(destination, cancel)));
+  return moved || (!cancel.is_cancelled() && (await isNonemptyFile(destination, cancel)));
 }
 
 async function pruneCache(
@@ -154,7 +154,7 @@ export class SoundCache {
     destination: Gio.File,
   ): Promise<boolean> {
     const cancel = this._cancellable;
-    if (await cached(destination, cancel)) return true;
+    if (await isNonemptyFile(destination, cancel)) return true;
     if (cancel.is_cancelled()) return false;
     const ffmpeg = findExecutable("ffmpeg");
     if (!ffmpeg) {
@@ -176,7 +176,10 @@ export class SoundCache {
         timeoutMs: FFMPEG_TIMEOUT_MS,
         cancellable: cancel,
       });
-      ready = converted && (await publishCache(tempPath, destination, cancel));
+      ready =
+        converted &&
+        (await isNonemptyFile(temp, cancel)) &&
+        (await publishCache(tempPath, destination, cancel));
     } finally {
       await temp.delete_async(GLib.PRIORITY_LOW, null).catch(() => false);
     }

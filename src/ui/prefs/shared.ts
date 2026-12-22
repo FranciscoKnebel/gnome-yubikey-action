@@ -80,14 +80,13 @@ export function bindEnumCombo<Value extends string>(
     if (row.selected !== selected) row.selected = selected;
   };
 
+  changedIds.push(settings.connect(`changed::${key}`, updateFromSettings));
   updateFromSettings();
 
   row.connect("notify::selected", (combo: Adw.ComboRow) => {
     const value = values[combo.selected] ?? fallback;
     if (settings.get_string(key) !== value) settings.set_string(key, value);
   });
-
-  changedIds.push(settings.connect(`changed::${key}`, updateFromSettings));
 }
 
 export function bindEntryWithApply(
@@ -102,12 +101,12 @@ export function bindEntryWithApply(
   };
   row.connect("apply", apply);
   row.connect("entry-activated", apply);
-  changedIds.push(
-    settings.connect(`changed::${key}`, () => {
-      const value = settings.get_string(key);
-      if (row.text !== value) row.text = value;
-    }),
-  );
+  const refresh = () => {
+    const value = settings.get_string(key);
+    if (row.text !== value) row.text = value;
+  };
+  changedIds.push(settings.connect(`changed::${key}`, refresh));
+  refresh();
   return apply;
 }
 

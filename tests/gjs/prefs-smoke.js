@@ -7,6 +7,41 @@ import System from "system";
 import { SCHEMA_ID } from "../../dist/constants.js";
 import { CommandStore } from "../../dist/helpers/command-store.js";
 import { populatePreferencesWindow } from "../../dist/preferences-window.js";
+import { until } from "./until.js";
+
+async function checkSocketStatus(settings, row) {
+  const directory = GLib.dir_make_tmp("yubikey-prefs-XXXXXX");
+  const path = GLib.build_filenamev([directory, "test-$&.sock"]);
+  const file = GLib.build_filenamev([directory, "regular"]);
+  const listener = new Gio.SocketListener();
+  try {
+    GLib.file_set_contents(file, "regular file");
+    settings.set_string("detector-socket-path", file);
+    await until(
+      () => row.subtitle.includes(`não encontrado em ${file}`),
+      "regular file reported as socket",
+    );
+    listener.add_address(
+      new Gio.UnixSocketAddress({ path }),
+      Gio.SocketType.STREAM,
+      Gio.SocketProtocol.DEFAULT,
+      null,
+    );
+    settings.set_string("detector-socket-path", path);
+    await until(
+      () => row.subtitle === `Arquivo de socket encontrado em ${path}`,
+      "Unix socket not recognized or path changed",
+    );
+    settings.set_string("detector-socket-path", file);
+    settings.set_string("detector-socket-path", "relative");
+    if (!row.subtitle.includes("107")) throw new Error("missing invalid socket path feedback");
+  } finally {
+    listener.close();
+    GLib.unlink(file);
+    GLib.unlink(path);
+    GLib.rmdir(directory);
+  }
+}
 
 function find(widget, predicate) {
   if (predicate(widget)) return widget;
@@ -61,6 +96,7 @@ void (async () => {
     }
     const row = (title) =>
       find(window, (w) => w instanceof Adw.PreferencesRow && w.title === title);
+    await checkSocketStatus(settings, row("Socket do detector"));
     const preview = row("YubiKey Action");
     if (preview.use_markup || preview.subtitle !== "Toque na sua YubiKey para continuar (GPG).") {
       throw new Error("missing plain-text notification preview");
@@ -102,14 +138,7 @@ void (async () => {
     settings.set_string("language", "en");
     settings.set_string("language", "pt_BR");
     settings.set_string("language", "en");
-    while (window.get_visible_page()?.title !== "General") {
-      await new Promise((resolve) =>
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
-          resolve();
-          return GLib.SOURCE_REMOVE;
-        }),
-      );
-    }
+    await until(() => window.get_visible_page()?.title === "General", "language change timed out");
     const rebuilt = find(window, (w) => w instanceof Gtk.TextView);
     if (
       rebuilt.buffer.text !== "echo pending" ||

@@ -65,32 +65,24 @@ export async function runProcess(
     });
   }
 
-  const cancellable = options.cancellable;
-  let cancelId: number | null = null;
-  if (cancellable) {
-    if (cancellable.is_cancelled()) {
-      subprocess.force_exit();
-      if (timeoutId !== null) {
-        GLib.Source.remove(timeoutId);
-        timeoutId = null;
-      }
-      try {
-        await subprocess.wait_async(null);
-      } catch {
-        // The process was already force-exited; nothing else to reap.
-      }
-      return false;
-    }
-    cancelId = cancellable.connect(() => subprocess.force_exit());
-  }
+  const clearTimeoutSource = () => {
+    if (timeoutId === null) return;
+    GLib.Source.remove(timeoutId);
+    timeoutId = null;
+  };
+  const { cancellable } = options;
+  const cancelId = cancellable?.connect(() => {
+    clearTimeoutSource();
+    subprocess.force_exit();
+  });
 
   try {
     await subprocess.wait_async(null);
   } catch {
     return false;
   } finally {
-    if (timeoutId !== null) GLib.Source.remove(timeoutId);
-    if (cancellable && cancelId !== null) cancellable.disconnect(cancelId);
+    clearTimeoutSource();
+    if (cancelId) cancellable?.disconnect(cancelId);
   }
 
   if (timedOut || cancellable?.is_cancelled()) return false;

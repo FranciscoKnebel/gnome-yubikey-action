@@ -99,7 +99,7 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 - **Position**: left or right side of the top bar.
 - **Blink interval (ms)**: 100 to 2000 ms between bright and dim phases.
 - **Required dependency**: dependency note with the upstream repository URL.
-- **Detector socket**: status check of the resolved socket path when preferences open and after changing the custom path.
+- **Detector socket**: checks whether the path points to a Unix socket without opening a connection. The top-bar indicator shows whether the detector is connected.
 - **Custom socket path**: leave empty for the default. Use an absolute path of at most 107 UTF-8 bytes after expanding `~/`. Invalid paths stop connection attempts until corrected.
 - **Display language**: follow the system locale or choose an explicit bundled language.
 
@@ -126,7 +126,7 @@ For example, use `YubiKey: {reason}` as the title and `Touch the key to continue
 
 Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the source path hash, gain, modification time and size. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
 
-If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. If the file is unavailable or all file players fail, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
+The converter accepts only the `file` input protocol. If `ffmpeg` is missing, fails or produces an empty file, the extension logs a warning and plays the original file. If the file is unavailable or all file players fail, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
 
 ### Commands page
 
@@ -310,12 +310,15 @@ The extension defaults mirror the previous setup: `message-new-instant.oga` at v
 
 The runtime smoke test needs Python 3, `ffmpeg`, `setsid` and `/bin/kill`. It generates a temporary WAV and uses an isolated cache, fake detector and fake players.
 
+The optional Shell integration test requires `gnome-shell-test-tool` with `--headless` and `--extension` support, `gnome-extensions`, `dbus-run-session`, `timeout` and software rendering. It runs the ZIP on a private session bus with temporary settings and a simulated detector. It does not change your installed extension or services.
+
 ```bash
 npm ci
 npm run check          # typecheck, lint, formatting, i18n, Node tests
 npm run test:gjs       # GJS runtime smoke test with fake detector and player
 npm run test:prefs     # GJS Adw preferences page smoke test (needs a display; use xvfb-run -a when headless)
 npm run pack           # build, compile schemas and translations, validate zip
+npm run test:shell     # pack and exercise the panel and notifications in headless GNOME Shell
 npm run check:all      # check + GJS smoke test
 ```
 

@@ -55,11 +55,13 @@ describe("volume helpers", () => {
     assert.equal(formatVolume(1), "1");
   });
 
-  it("builds ffmpeg gain arguments", () => {
+  it("restricts ffmpeg input to files before applying gain", () => {
     assert.deepEqual(ffmpegArguments("/in.oga", "/out.wav", 5), [
       "-y",
       "-v",
       "error",
+      "-protocol_whitelist",
+      "file",
       "-i",
       "/in.oga",
       "-af",

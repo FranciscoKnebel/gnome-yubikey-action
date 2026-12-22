@@ -75,6 +75,8 @@ export function ffmpegArguments(source: string, output: string, volume: number):
     "-y",
     "-v",
     "error",
+    "-protocol_whitelist",
+    "file",
     "-i",
     source,
     "-af",

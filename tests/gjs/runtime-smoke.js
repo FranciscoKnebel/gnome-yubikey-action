@@ -92,7 +92,8 @@ settings.set_boolean("sound-enabled", true);
 settings.set_string("sound-file", fixture);
 settings.set_double("sound-volume", 5.0);
 
-const store = new CommandStore(settings, GLib.build_filenamev([repoRoot, "src"]));
+const editorSettings = new Gio.Settings({ settings_schema: schema });
+const store = new CommandStore(editorSettings, GLib.build_filenamev([repoRoot, "src"]));
 store.normalizeOrder();
 function addRule(event, command) {
   const id = store.add();
@@ -102,6 +103,7 @@ function addRule(event, command) {
   ruleSettings.set_string("event", event);
   ruleSettings.set_string("command", command);
   ruleSettings.set_boolean("enabled", true);
+  return id;
 }
 addRule(
   "any-start",
@@ -115,7 +117,10 @@ addRule("u2f-stop", `printf '%s\\n' "$YUBIKEY_ACTION_TRIGGER" >> "${commandLogPa
 addRule("mac-start", `sleep 15 & echo running:$! >> "${commandLogPath}"; wait`);
 addRule("detector-connected", `printf 'connected\\n' >> "${commandLogPath}"`);
 addRule("detector-disconnected", `printf 'disconnected\\n' >> "${commandLogPath}"`);
-store.destroy();
+const record = (text) => `echo ${text} >> "${commandLogPath}"`;
+const disabled = addRule("mac-start", record("stale-disabled"));
+const removed = addRule("mac-start", record("stale-removed"));
+const changed = addRule("mac-start", record("stale-command"));
 
 const waitStart = GLib.get_monotonic_time();
 while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
@@ -147,6 +152,13 @@ const controller = new TouchController({
   settings,
   extensionPath: GLib.build_filenamev([repoRoot, "src"]),
   onStateChange: (state) => {
+    if (states.at(-1)?.connected && !state.connected) {
+      // Simulate preferences editing live rules between connections.
+      store.settingsFor(disabled).set_boolean("enabled", false);
+      store.settingsFor(changed).set_string("command", record("updated"));
+      store.remove(removed);
+      addRule("mac-start", record("added"));
+    }
     states.push({ connected: state.connected, reasons: [...state.activeReasons] });
     if (state.activeReasons.has("mac") && state.activeReasons.has("u2f")) {
       // MAC started first and is still waiting on the shared conversion.
@@ -182,6 +194,8 @@ try {
     return (
       commands.filter((line) => line === "connected").length >= 2 &&
       commands.some((line) => /^running:\d+$/.test(line)) &&
+      commands.includes("updated") &&
+      commands.includes("added") &&
       readLines(playerLogPath).length >= 1
     );
   }, "timed out waiting for reconnect, child process and U2F playback");
@@ -191,9 +205,11 @@ try {
   );
 } finally {
   controller.destroy();
+  store.destroy();
 }
 
 const commandLines = readLines(commandLogPath);
+assert(!commandLines.some((line) => line.startsWith("stale-")), "ran a stale command rule");
 const childPid = commandLines.find((line) => line.startsWith("running:")).split(":")[1];
 waitUntil(
   () => !GLib.file_test(`/proc/${childPid}`, GLib.FileTest.EXISTS),

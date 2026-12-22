@@ -187,7 +187,6 @@ export const AlertsPreferencesPage = GObject.registerClass(
 
       const fileRow = new Adw.EntryRow({
         title: _("Sound file"),
-        text: this._settings.get_string("sound-file"),
         show_apply_button: true,
       });
       const applyFile = bindEntryWithApply(this._settings, "sound-file", fileRow, this._signalIds);

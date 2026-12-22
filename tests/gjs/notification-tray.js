@@ -1,24 +1,40 @@
 import { NotificationTray } from "../../dist/ui/notification-tray.js";
 
 class SignalTarget {
-  onDestroy = null;
+  onDestroy = [];
   closed = null;
 
   connect(signal, callback) {
     if (signal !== "destroy") throw new Error(`unexpected signal: ${signal}`);
-    this.onDestroy = callback;
+    this.onDestroy.push(callback);
   }
 
   destroy(reason) {
     if (this.closed) throw new Error("duplicate destroy");
     this.closed = reason;
-    this.onDestroy();
+    for (const callback of this.onDestroy) callback();
   }
 }
 
-class LegacySource extends SignalTarget {
-  last = null;
+class TestSource extends SignalTarget {
+  notifications = [];
 
+  track(notification) {
+    if (this.closed) throw new Error("reused a destroyed notification source");
+    this.notifications.push(notification);
+    notification.connect("destroy", () => {
+      this.notifications.splice(this.notifications.indexOf(notification), 1);
+      if (!this.closed && !this.notifications.length) this.destroy(1);
+    });
+  }
+
+  destroy(reason) {
+    super.destroy(reason);
+    while (this.notifications.length) this.notifications[0].destroy(reason);
+  }
+}
+
+class LegacySource extends TestSource {
   constructor(title, iconName) {
     super();
     if (typeof title !== "string" || !iconName) throw new Error("expected positional source");
@@ -26,7 +42,7 @@ class LegacySource extends SignalTarget {
   }
 
   showNotification(notification) {
-    this.last = notification;
+    this.track(notification);
   }
 }
 
@@ -59,9 +75,7 @@ class LegacyNotification extends SignalTarget {
   }
 }
 
-class ModernSource extends SignalTarget {
-  last = null;
-
+class ModernSource extends TestSource {
   constructor({ title, iconName, ...extra }) {
     super();
     if (!title || !iconName || Object.keys(extra).length)
@@ -70,7 +84,7 @@ class ModernSource extends SignalTarget {
   }
 
   addNotification(notification) {
-    this.last = notification;
+    this.track(notification);
   }
 }
 
@@ -102,7 +116,7 @@ export function testNotificationTray() {
     );
     const content = { title: "Test", body: "<&>", critical: true };
     const close = tray.show(content);
-    const first = sources[0].last;
+    const [first] = sources[0].notifications;
     if (
       first.title !== content.title ||
       first.body !== content.body ||
@@ -112,12 +126,18 @@ export function testNotificationTray() {
       throw new Error("incorrect native banner");
     }
     const dismiss = tray.show({ ...content, critical: false });
-    if (sources.length !== 1 || sources[0].last.urgency !== 1) throw new Error("source not reused");
+    const second = sources[0].notifications[1];
+    if (sources.length !== 1 || second?.urgency !== 1) throw new Error("source not reused");
     first.destroy(2);
     close();
+    if (sources[0].closed || second.closed) throw new Error("closed an overlapping alert");
     dismiss();
-    if (sources[0].last.closed !== 1) throw new Error("banner did not expire");
+    if (second.closed !== 1 || !sources[0].closed) throw new Error("last banner did not expire");
+    const closeAgain = tray.show(content);
+    if (sources.length !== 2) throw new Error("source was not recreated");
+    const [third] = sources[1].notifications;
     tray.destroy();
-    if (sources[0].closed !== 3) throw new Error("source was not closed");
+    closeAgain();
+    if (sources[1].closed !== 3 || third.closed !== 3) throw new Error("source was not closed");
   }
 }

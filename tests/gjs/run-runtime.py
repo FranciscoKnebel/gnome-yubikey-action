@@ -26,6 +26,15 @@ with tempfile.TemporaryDirectory(prefix="yubikey-action-") as root:
 import os, sys, time
 from pathlib import Path
 root = Path(os.environ["YUBIKEY_TEST_ROOT"])
+source = Path(sys.argv[sys.argv.index("-i") + 1])
+if source.name == "empty.wav":
+    Path(sys.argv[-1]).touch()
+    sys.exit(0)
+if source.name == "cancel.wav":
+    Path(sys.argv[-1]).write_bytes(b"unfinished")
+    (root / "converting").write_text(str(os.getpid()))
+    time.sleep(10)
+    sys.exit(1)
 with (root / "conversions").open("a") as log:
     print("started", file=log)
 deadline = time.monotonic() + 5
@@ -44,6 +53,9 @@ os.execv(os.environ["REAL_FFMPEG"], sys.argv)
         finally:
             server.kill()
     if result.returncode == 0:
+        subprocess.run(["gjs", "-m", "tests/gjs/cache-failures.js"], env=env, timeout=10, check=True)
+        assert not list(cache.glob("empty-*.wav")), "published an empty WAV"
+        assert not list(cache.glob("cancel-*.wav")), "published a cancelled WAV"
         assert (Path(root) / "conversions").read_text().splitlines() == ["started"]
         assert len(list(cache.glob("old-*.wav"))) == 15, "cache retention failed"
         assert unrelated.read_bytes() == b"unrelated"

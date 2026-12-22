@@ -1,5 +1,5 @@
 import Adw from "gi://Adw";
-import type Gio from "gi://Gio";
+import Gio from "gi://Gio";
 import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
@@ -16,6 +16,23 @@ import {
   unbindSettings,
   type SettingsBinding,
 } from "./shared.js";
+
+Gio._promisify(Gio.File.prototype, "query_info_async", "query_info_finish");
+
+async function isSocketFile(path: string, cancel: Gio.Cancellable): Promise<boolean> {
+  const type = Gio.FILE_ATTRIBUTE_STANDARD_FAST_CONTENT_TYPE;
+  try {
+    const info = await Gio.File.new_for_path(path).query_info_async(
+      type,
+      Gio.FileQueryInfoFlags.NONE,
+      GLib.PRIORITY_LOW,
+      cancel,
+    );
+    return info.get_attribute_string(type) === "inode/socket";
+  } catch {
+    return false;
+  }
+}
 
 export interface LanguageEntry {
   code: string;
@@ -36,6 +53,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
     declare _signalIds: number[];
     declare _bindings: SettingsBinding[];
     declare _statusIntervalId: number | null;
+    declare _statusCheck: Gio.Cancellable | null;
 
     override _init(settings: Gio.Settings, languages: LanguageEntry[]) {
       super._init({
@@ -48,6 +66,7 @@ export const GeneralPreferencesPage = GObject.registerClass(
       this._signalIds = [];
       this._bindings = [];
       this._statusIntervalId = null;
+      this._statusCheck = null;
       this.connect("destroy", () => this.cleanup());
 
       this.add(this._buildIndicatorGroup());
@@ -62,6 +81,8 @@ export const GeneralPreferencesPage = GObject.registerClass(
         GLib.Source.remove(this._statusIntervalId);
         this._statusIntervalId = null;
       }
+      this._statusCheck?.cancel();
+      this._statusCheck = null;
       unbindSettings(this._bindings);
     }
 
@@ -146,6 +167,8 @@ export const GeneralPreferencesPage = GObject.registerClass(
       group.add(statusRow);
 
       const refreshStatus = () => {
+        this._statusCheck?.cancel();
+        this._statusCheck = null;
         const socketPath = resolveDetectorSocketPath(
           this._settings.get_string("detector-socket-path"),
           GLib.get_user_runtime_dir(),
@@ -158,24 +181,29 @@ export const GeneralPreferencesPage = GObject.registerClass(
           statusIcon.icon_name = "dialog-warning-symbolic";
           return;
         }
-        const exists = GLib.file_test(socketPath, GLib.FileTest.EXISTS);
-        statusRow.subtitle = exists
-          ? _("Socket file found at %s").replace("%s", socketPath)
-          : _(
-              "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below.",
-            ).replace("%s", socketPath);
-        statusIcon.icon_name = exists ? "emblem-ok-symbolic" : "dialog-warning-symbolic";
+        const check = new Gio.Cancellable();
+        this._statusCheck = check;
+        void isSocketFile(socketPath, check).then((found) => {
+          if (check.is_cancelled()) return;
+          this._statusCheck = null;
+          const message = found
+            ? _("Socket file found at %s")
+            : _(
+                "Socket file not found at %s. Start yubikey-touch-detector or set a custom socket path below.",
+              );
+          statusRow.subtitle = message.replace("%s", () => socketPath);
+          statusIcon.icon_name = found ? "emblem-ok-symbolic" : "dialog-warning-symbolic";
+        });
       };
-      refreshStatus();
       this._signalIds.push(this._settings.connect("changed::detector-socket-path", refreshStatus));
+      refreshStatus();
       this._statusIntervalId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
-        refreshStatus();
+        if (!this._statusCheck) refreshStatus();
         return GLib.SOURCE_CONTINUE;
       });
 
       const socketEntry = new Adw.EntryRow({
         title: _("Custom socket path"),
-        text: this._settings.get_string("detector-socket-path"),
         show_apply_button: true,
       });
       bindEntryWithApply(this._settings, "detector-socket-path", socketEntry, this._signalIds);
