@@ -118,7 +118,7 @@ export const AlertsPreferencesPage = GObject.registerClass(
       return group;
     }
 
-    private _chooseSound(row: Adw.EntryRow, apply: () => void): void {
+    private _chooseSound(row: Adw.EntryRow, apply: () => boolean): void {
       const root = this.get_root();
       if (!(root instanceof Gtk.Window)) return;
       const filter = new Gtk.FileFilter({ name: _("Audio files") });
@@ -223,7 +223,10 @@ export const AlertsPreferencesPage = GObject.registerClass(
         valign: Gtk.Align.CENTER,
       });
       testButton.connect("clicked", () => {
-        applyFile();
+        if (!applyFile()) {
+          testRow.subtitle = _("Could not save the sound file path. No sound was played.");
+          return;
+        }
         void this._playTestSound(testRow, testButton);
       });
       testRow.add_suffix(testButton);

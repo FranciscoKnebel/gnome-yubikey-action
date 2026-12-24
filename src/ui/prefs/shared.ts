@@ -3,6 +3,17 @@ import Gio from "gi://Gio";
 import type GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
 
+import { gettext as _ } from "../../helpers/gettext.js";
+
+export function showWriteError(widget: Gtk.Widget): void {
+  const window = widget.get_root();
+  if (window instanceof Adw.PreferencesWindow) {
+    window.add_toast(
+      Adw.Toast.new(_("Could not save this change. The previous settings still apply.")),
+    );
+  }
+}
+
 export interface SettingsBinding {
   target: GObject.Object;
   property: string;
@@ -55,7 +66,6 @@ export function bindEnumCombo<Value extends string>(
   key: string,
   values: readonly Value[],
   labels: readonly string[],
-  guard: (value: string) => value is Value,
   fallback: Value,
   row: Adw.ComboRow,
   changedIds: number[],
@@ -63,19 +73,26 @@ export function bindEnumCombo<Value extends string>(
   row.model = Gtk.StringList.new([...labels]);
   const fallbackIndex = Math.max(0, values.indexOf(fallback));
 
-  const updateFromSettings = () => {
+  const savedIndex = () => {
     const value = settings.get_string(key);
-    const index = guard(value) ? values.indexOf(value) : -1;
-    const selected = index >= 0 ? index : fallbackIndex;
-    if (row.selected !== selected) row.selected = selected;
+    const index = values.findIndex((item) => item === value);
+    return index >= 0 ? index : fallbackIndex;
+  };
+  const updateFromSettings = () => {
+    row.selected = savedIndex();
   };
 
   changedIds.push(settings.connect(`changed::${key}`, updateFromSettings));
   updateFromSettings();
 
   row.connect("notify::selected", (combo: Adw.ComboRow) => {
+    const previous = savedIndex();
+    if (combo.selected === previous) return;
     const value = values[combo.selected] ?? fallback;
-    if (settings.get_string(key) !== value) settings.set_string(key, value);
+    if (!settings.set_string(key, value)) {
+      combo.selected = previous;
+      showWriteError(combo);
+    }
   });
 }
 
@@ -84,17 +101,20 @@ export function bindEntryWithApply(
   key: string,
   row: Adw.EntryRow,
   changedIds: number[],
-): () => void {
-  const apply = () => {
-    const value = row.text.trim();
-    if (settings.get_string(key) !== value) settings.set_string(key, value);
-  };
-  row.connect("apply", apply);
-  row.connect("entry-activated", apply);
+): () => boolean {
   const refresh = () => {
     const value = settings.get_string(key);
     if (row.text !== value) row.text = value;
   };
+  const apply = () => {
+    const value = row.text.trim();
+    const saved = settings.get_string(key) === value || settings.set_string(key, value);
+    refresh();
+    if (!saved) showWriteError(row);
+    return saved;
+  };
+  row.connect("apply", apply);
+  row.connect("entry-activated", apply);
   changedIds.push(settings.connect(`changed::${key}`, refresh));
   refresh();
   return apply;

@@ -14,16 +14,10 @@ import {
   bindSetting,
   clearListBox,
   createTextRow,
+  showWriteError,
   unbindSettings,
   type SettingsBinding,
 } from "./shared.js";
-
-function showCommandWriteError(widget: Gtk.Widget): void {
-  const window = widget.get_root();
-  if (window instanceof Adw.PreferencesWindow) {
-    window.add_toast(Adw.Toast.new(_("Could not save changes to your commands.")));
-  }
-}
 
 export const CommandExpanderRow = GObject.registerClass(
   class CommandExpanderRow extends Adw.ExpanderRow {
@@ -80,7 +74,6 @@ export const CommandExpanderRow = GObject.registerClass(
         "event",
         TRIGGER_IDS,
         TRIGGER_IDS.map((trigger) => triggerLabel(trigger)),
-        isTriggerId,
         DEFAULT_TRIGGER,
         eventRow,
         this._signalIds,
@@ -152,8 +145,7 @@ export const CommandExpanderRow = GObject.registerClass(
       };
       discard.connect("clicked", reload);
       apply.connect("clicked", () => {
-        if (!this._settings.set_string("command", textView.buffer.text))
-          showCommandWriteError(this);
+        if (!this._settings.set_string("command", textView.buffer.text)) showWriteError(this);
         update();
       });
       const changedId = textView.buffer.connect("changed", update);
@@ -241,7 +233,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
       });
       addButton.add_css_class("suggested-action");
       addButton.connect("clicked", () => {
-        if (this._store.add() === null) showCommandWriteError(this);
+        if (this._store.add() === null) showWriteError(this);
       });
       group.set_header_suffix(addButton);
 
@@ -279,7 +271,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
               this._store.settingsFor(rule.id),
               rule,
               () => {
-                if (!this._store.remove(rule.id)) showCommandWriteError(this);
+                if (!this._store.remove(rule.id)) showWriteError(this);
               },
               drafts,
             ),

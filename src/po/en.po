@@ -22,8 +22,11 @@ msgstr "English"
 msgid "Add command"
 msgstr "Add command"
 
-msgid "Could not save changes to your commands."
-msgstr "Could not save changes to your commands."
+msgid "Could not save this change. The previous settings still apply."
+msgstr "Could not save this change. The previous settings still apply."
+
+msgid "Could not save the sound file path. No sound was played."
+msgstr "Could not save the sound file path. No sound was played."
 
 msgid "Apply command"
 msgstr "Apply command"

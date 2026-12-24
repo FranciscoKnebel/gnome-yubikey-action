@@ -53,6 +53,57 @@ function find(widget, predicate) {
   return null;
 }
 
+async function checkPendingSettings(settings, row, button) {
+  const file = row("Arquivo de som");
+  const status = row("Som de teste");
+  const play = button("Reproduzir");
+  const saved = settings.get_string("sound-file");
+  const pending = "/tmp/unsaved.oga";
+  const played = [];
+  const player = file.get_ancestor(Adw.PreferencesPage.$gtype)._soundPlayer;
+  const commandSettings = row("Rule & <name>")._settings;
+  try {
+    player.play = () => {
+      played.push(settings.get_string("sound-file"));
+      return Promise.resolve("original");
+    };
+    settings.set_string = () => false;
+    commandSettings.set_string = () => false;
+    file.text = pending;
+    play.emit("clicked");
+    if (played.length) throw new Error("played the saved file after rejecting a new path");
+    if (
+      file.text !== saved ||
+      !play.sensitive ||
+      !status.subtitle.includes("Não foi possível salvar")
+    ) {
+      throw new Error("missing sound path rollback or error");
+    }
+    const socket = row("Caminho personalizado do socket");
+    socket.text = "/tmp/unsaved.sock";
+    socket.emit("apply");
+    if (socket.text !== settings.get_string("detector-socket-path"))
+      throw new Error("rejected socket path is still visible");
+    for (const title of ["Posição", "Gatilho", "Idioma de exibição"]) {
+      const combo = row(title);
+      const previous = combo.selected;
+      combo.selected = previous === 0 ? 1 : 0;
+      if (combo.selected !== previous)
+        throw new Error(`rejected selection is still visible: ${title}`);
+    }
+    delete settings.set_string;
+    file.text = pending;
+    play.emit("clicked");
+    await until(() => play.sensitive, "sound test button stayed disabled");
+    if (played.length !== 1 || played[0] !== pending)
+      throw new Error("did not play the accepted sound path");
+  } finally {
+    delete settings.set_string;
+    delete commandSettings.set_string;
+    delete player.play;
+  }
+}
+
 const scriptPath = GLib.filename_from_uri(import.meta.url)[0];
 const gjsTestDir = GLib.path_get_dirname(scriptPath);
 const testsDir = GLib.path_get_dirname(gjsTestDir);
@@ -143,10 +194,12 @@ void (async () => {
     settings.set_strv = () => false;
     button("Adicionar comando").emit("clicked");
     delete settings.set_strv;
-    const writeError = "Não foi possível salvar as alterações nos comandos.";
+    const writeError =
+      "Não foi possível salvar a alteração. As configurações anteriores continuam valendo.";
     if (!find(window, (w) => w instanceof Gtk.Label && w.label === writeError)) {
       throw new Error("missing feedback for a rejected command write");
     }
+    await checkPendingSettings(settings, row, button);
     const rule = store.settingsFor(ruleId);
     rule.set_boolean("enabled", true);
     const original = rule.get_string("command");

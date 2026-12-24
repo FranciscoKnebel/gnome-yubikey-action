@@ -120,7 +120,7 @@ For example, use `YubiKey: {reason}` as the title and `Touch the key to continue
 
 - **Enable sound alert**: master switch for the built-in alert sound.
 - **Sound file**: choose a local audio file with the folder button or enter an absolute or `~/` path. The reset button restores `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`. The notification banner adds no second sound.
-- **Test sound** applies the pending sound file path and reports amplified playback, original playback, the fallback bell, a timeout, or failure. You can test a sound even when automatic alerts are disabled.
+- **Test sound** applies the pending sound file path and reports amplified playback, original playback, the fallback bell, a timeout, or failure. If GSettings rejects the path, preferences restore the saved value and skip playback. You can test a sound even when automatic alerts are disabled.
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
 

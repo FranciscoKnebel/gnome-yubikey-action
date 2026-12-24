@@ -40,11 +40,6 @@ export interface LanguageEntry {
 }
 
 const INDICATOR_POSITIONS = ["left", "right"] as const;
-type IndicatorPosition = (typeof INDICATOR_POSITIONS)[number];
-
-function isIndicatorPosition(value: string): value is IndicatorPosition {
-  return value === "left" || value === "right";
-}
 
 export const GeneralPreferencesPage = GObject.registerClass(
   class GeneralPreferencesPage extends Adw.PreferencesPage {
@@ -119,7 +114,6 @@ export const GeneralPreferencesPage = GObject.registerClass(
         "indicator-position",
         INDICATOR_POSITIONS,
         [_("Left"), _("Right")],
-        isIndicatorPosition,
         DEFAULT_INDICATOR_POSITION,
         positionRow,
         this._signalIds,
@@ -221,23 +215,19 @@ export const GeneralPreferencesPage = GObject.registerClass(
       const sorted = this._languages.toSorted((a, b) =>
         a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
       );
-      const model = Gtk.StringList.new([_("Follow system"), ...sorted.map((entry) => entry.name)]);
       const row = new Adw.ComboRow({
         title: _("Display language"),
         subtitle: _("Choose an explicit language or follow the system locale."),
-        model,
       });
-
-      const currentCode = this._settings.get_string("language");
-      const currentIndex = sorted.findIndex((entry) => entry.code === currentCode);
-      row.selected = currentIndex >= 0 ? currentIndex + 1 : 0;
-
-      row.connect("notify::selected", (combo: Adw.ComboRow) => {
-        const nextCode = combo.selected === 0 ? "" : (sorted[combo.selected - 1]?.code ?? "");
-        if (this._settings.get_string("language") !== nextCode) {
-          this._settings.set_string("language", nextCode);
-        }
-      });
+      bindEnumCombo(
+        this._settings,
+        "language",
+        ["", ...sorted.map((entry) => entry.code)],
+        [_("Follow system"), ...sorted.map((entry) => entry.name)],
+        "",
+        row,
+        this._signalIds,
+      );
       group.add(row);
       return group;
     }
