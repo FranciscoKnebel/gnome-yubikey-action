@@ -8,6 +8,7 @@ import { SoundPlayer } from "../../dist/helpers/sound-player.js";
 import { soundCacheFileName } from "../../dist/helpers/sound.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
 import { TouchNotifications } from "../../dist/ui/notifications.js";
+import { testCommandWrites } from "./command-store.js";
 import { testNotificationTray } from "./notification-tray.js";
 import { until } from "./until.js";
 
@@ -27,6 +28,7 @@ const scriptPath = GLib.filename_from_uri(import.meta.url)[0];
 const gjsTestDir = GLib.path_get_dirname(scriptPath);
 const testsDir = GLib.path_get_dirname(gjsTestDir);
 const repoRoot = GLib.path_get_dirname(testsDir);
+const extensionPath = GLib.build_filenamev([repoRoot, "src"]);
 const fakeBinDir = GLib.build_filenamev([gjsTestDir, "bin"]);
 
 GLib.setenv("GSETTINGS_BACKEND", "memory", true);
@@ -42,6 +44,7 @@ const schema = schemaSource.lookup(SCHEMA_ID, false);
 if (!schema) throw new Error(`missing schema ${SCHEMA_ID}; run npm run schema:compile first`);
 
 const settings = new Gio.Settings({ settings_schema: schema });
+testCommandWrites(schemaSource, extensionPath);
 testNotificationTray();
 const visible = new Set();
 let shown = 0;
@@ -94,10 +97,11 @@ settings.set_string("sound-file", fixture);
 settings.set_double("sound-volume", 5.0);
 
 const editorSettings = new Gio.Settings({ settings_schema: schema });
-const store = new CommandStore(editorSettings, GLib.build_filenamev([repoRoot, "src"]));
+const store = new CommandStore(editorSettings, extensionPath);
 store.normalizeOrder();
 function addRule(event, command) {
   const id = store.add();
+  assert(id, "failed to add a command");
   const ruleSettings = store.settingsFor(id);
   assert(!ruleSettings.get_boolean("enabled"), "new rule started enabled");
   ruleSettings.set_string("name", event);
@@ -161,7 +165,7 @@ Gio.File.new_for_path(legacyCache).set_attribute_uint64(
 const states = [];
 const controller = new TouchController({
   settings,
-  extensionPath: GLib.build_filenamev([repoRoot, "src"]),
+  extensionPath,
   onStateChange: (state) => {
     if (states.at(-1)?.connected && !state.connected) {
       // Simulate preferences editing live rules between connections.

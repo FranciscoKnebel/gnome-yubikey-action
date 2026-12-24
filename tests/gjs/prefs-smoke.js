@@ -73,6 +73,7 @@ const settings = new Gio.Settings({ settings_schema: schema });
 const store = new CommandStore(settings, GLib.build_filenamev([repoRoot, "src"]));
 store.normalizeOrder();
 const ruleId = store.add();
+if (!ruleId) throw new Error("failed to add the initial command");
 store.settingsFor(ruleId).set_string("name", "Rule & <name>");
 store.settingsFor(ruleId).set_string("command", "echo one && echo two\nprintf '%s\\n' done");
 settings.set_string("language", "pt_BR");
@@ -139,6 +140,13 @@ void (async () => {
     };
     const editor = commandEditor("Comando");
     const button = (label) => find(window, (w) => w instanceof Gtk.Button && w.label === label);
+    settings.set_strv = () => false;
+    button("Adicionar comando").emit("clicked");
+    delete settings.set_strv;
+    const writeError = "Não foi possível salvar as alterações nos comandos.";
+    if (!find(window, (w) => w instanceof Gtk.Label && w.label === writeError)) {
+      throw new Error("missing feedback for a rejected command write");
+    }
     const rule = store.settingsFor(ruleId);
     rule.set_boolean("enabled", true);
     const original = rule.get_string("command");

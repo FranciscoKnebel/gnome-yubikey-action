@@ -56,26 +56,32 @@ export class CommandStore {
     return ids.map((id) => readRule(id, this.settingsFor(id)));
   }
 
-  add(): string {
+  add(): string | null {
     const order = uniqueValidCommandIds(this._settings.get_strv("command-order"));
     let id = GLib.uuid_string_random();
     while (order.includes(id)) id = GLib.uuid_string_random();
     const settings = this.settingsFor(id);
-    settings.set_boolean("enabled", false);
-    settings.set_string("name", "");
-    settings.set_string("event", DEFAULT_TRIGGER);
-    settings.set_string("command", "");
-    this._settings.set_strv("command-order", [...order, id]);
-    return id;
+    // The legacy schema enables rules by default. Publish only a fully initialized rule.
+    const initialized =
+      settings.set_boolean("enabled", false) &&
+      settings.set_string("name", "") &&
+      settings.set_string("event", DEFAULT_TRIGGER) &&
+      settings.set_string("command", "");
+    if (initialized && this._settings.set_strv("command-order", [...order, id])) return id;
+    this._clearRule(id);
+    return null;
   }
 
-  remove(id: string): void {
-    if (!isValidCommandId(id)) return;
+  remove(id: string): boolean {
+    if (!isValidCommandId(id)) return false;
     const order = this._settings.get_strv("command-order");
-    this._settings.set_strv(
-      "command-order",
-      order.filter((value) => value !== id),
-    );
+    const remaining = order.filter((value) => value !== id);
+    if (!this._settings.set_strv("command-order", remaining)) return false;
+    this._clearRule(id);
+    return true;
+  }
+
+  private _clearRule(id: string): void {
     const instance = this.settingsFor(id);
     for (const key of COMMAND_KEYS) instance.reset(key);
     this._instances.delete(id);

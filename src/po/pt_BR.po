@@ -22,6 +22,9 @@ msgstr "Português (Brasil)"
 msgid "Add command"
 msgstr "Adicionar comando"
 
+msgid "Could not save changes to your commands."
+msgstr "Não foi possível salvar as alterações nos comandos."
+
 msgid "Apply command"
 msgstr "Aplicar comando"
 

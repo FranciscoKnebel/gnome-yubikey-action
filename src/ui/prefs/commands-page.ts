@@ -18,6 +18,13 @@ import {
   type SettingsBinding,
 } from "./shared.js";
 
+function showCommandWriteError(widget: Gtk.Widget): void {
+  const window = widget.get_root();
+  if (window instanceof Adw.PreferencesWindow) {
+    window.add_toast(Adw.Toast.new(_("Could not save changes to your commands.")));
+  }
+}
+
 export const CommandExpanderRow = GObject.registerClass(
   class CommandExpanderRow extends Adw.ExpanderRow {
     declare _settings: Gio.Settings;
@@ -145,7 +152,8 @@ export const CommandExpanderRow = GObject.registerClass(
       };
       discard.connect("clicked", reload);
       apply.connect("clicked", () => {
-        this._settings.set_string("command", textView.buffer.text);
+        if (!this._settings.set_string("command", textView.buffer.text))
+          showCommandWriteError(this);
         update();
       });
       const changedId = textView.buffer.connect("changed", update);
@@ -232,7 +240,9 @@ export const CommandsPreferencesPage = GObject.registerClass(
         valign: Gtk.Align.CENTER,
       });
       addButton.add_css_class("suggested-action");
-      addButton.connect("clicked", () => this._store.add());
+      addButton.connect("clicked", () => {
+        if (this._store.add() === null) showCommandWriteError(this);
+      });
       group.set_header_suffix(addButton);
 
       const listBox = new Gtk.ListBox({
@@ -269,7 +279,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
               this._store.settingsFor(rule.id),
               rule,
               () => {
-                this._store.remove(rule.id);
+                if (!this._store.remove(rule.id)) showCommandWriteError(this);
               },
               drafts,
             ),

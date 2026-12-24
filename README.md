@@ -136,7 +136,7 @@ Choose a short alert sound. If a player runs for 10 seconds, the extension stops
 - **Environment variables**: reference list for the variables exposed to every command.
 - **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, detector disconnect warnings, and custom scripts, with prerequisite notes where needed.
 
-Each rule is stored in a relocatable GSettings instance with four keys. The table shows schema defaults. To preserve existing rules, the schema default for `enabled` remains `true`; the preferences explicitly write `false` on creation.
+Each rule is stored in a relocatable GSettings instance with four keys. The table shows schema defaults. To preserve existing rules, the schema default for `enabled` remains `true`. Preferences add a rule to the list only after saving it with `enabled` set to `false`. If GSettings rejects an addition, removal or command edit, preferences show an error and keep the previously saved commands.
 
 | Key       | Type   | Default     | Description                                                               |
 | --------- | ------ | ----------- | ------------------------------------------------------------------------- |
