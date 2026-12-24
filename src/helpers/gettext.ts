@@ -14,7 +14,6 @@ export async function configureTranslations(
   language: string,
 ): Promise<void> {
   const generation = ++configureGeneration;
-  catalog = new Map<string, string>();
   const explicit = language.trim();
   const candidates = explicit ? [explicit] : GLib.get_language_names();
 
@@ -38,6 +37,8 @@ export async function configureTranslations(
       if (generation !== configureGeneration) return;
     }
   }
+  // Keep the previous translation active until all candidates have failed.
+  catalog = new Map<string, string>();
 }
 
 export function gettext(text: string): string {

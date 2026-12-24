@@ -14,7 +14,7 @@
     "src/helpers/commands.ts",
     "src/helpers/sound.ts",
     "src/helpers/paths.ts",
-    "src/helpers/catalog.ts",
+    "src/helpers/catalog.js",
     "src/helpers/log.ts",
     "src/constants.ts",
     "tests/**/*.ts"

@@ -7,6 +7,7 @@ import {
   fallbackBellCommand,
   ffmpegArguments,
   formatVolume,
+  isSoundCacheFileName,
   playerCommandCandidates,
   shouldPlaySound,
   soundCacheFileName,
@@ -22,8 +23,6 @@ function touch(code: string): TouchDispatchEvent {
 function settings(overrides: Partial<SoundSettings> = {}): SoundSettings {
   return {
     enabled: true,
-    file: "/tmp/sound.oga",
-    volume: 5,
     onGpg: true,
     onU2f: true,
     onMac: true,
@@ -56,11 +55,15 @@ describe("volume helpers", () => {
     assert.equal(formatVolume(1), "1");
   });
 
-  it("builds ffmpeg gain arguments", () => {
+  it("restricts ffmpeg input to files before applying gain", () => {
     assert.deepEqual(ffmpegArguments("/in.oga", "/out.wav", 5), [
       "-y",
       "-v",
       "error",
+      "-abort_on",
+      "empty_output",
+      "-protocol_whitelist",
+      "file",
       "-i",
       "/in.oga",
       "-af",
@@ -73,6 +76,34 @@ describe("volume helpers", () => {
 });
 
 describe("sound cache naming", () => {
+  it("prunes long legacy names while restricting the current format to 128 stem characters", () => {
+    const name = `${"a".repeat(140)}-12345678-x5-123.000000-42`;
+    assert.equal(isSoundCacheFileName(`${name}.wav`), true);
+    assert.equal(isSoundCacheFileName(`${name}-v2.wav`), false);
+    assert.equal(isSoundCacheFileName(`${name}.tmp.wav`), false);
+  });
+
+  it("only accepts complete cache keys for pruning", () => {
+    for (const gain of [1, 2.96, 10]) {
+      assert.ok(isSoundCacheFileName(soundCacheFileName("a".repeat(150), gain, 0, 999999, 0)));
+    }
+    const key = soundCacheFileName("/tmp/a b.ogg", 5, 1, 0, 2);
+    const legacy = key.replace(/-v2\.wav$/, ".wav");
+    assert.notEqual(key, legacy);
+    assert.ok(isSoundCacheFileName(legacy));
+    for (const invalid of [
+      key.replace("-v2.wav", "-v3.wav"),
+      "music.wav",
+      `${key}.tmp.wav`,
+      `!${key}`,
+      `a/${key}`,
+      key.replace("000000", "000"),
+      ...["1..2", "11", "0", "5.0"].map((gain) => key.replace("-x5-", `-x${gain}-`)),
+    ]) {
+      assert.equal(isSoundCacheFileName(invalid), false, invalid);
+    }
+  });
+
   it("includes a path hash, raw volume, mtime including microseconds, and size", () => {
     const name = soundCacheFileName(
       "/usr/share/sounds/message new!?.oga",
@@ -81,9 +112,12 @@ describe("sound cache naming", () => {
       123,
       1234,
     );
-    assert.match(name, /^message_new__-[0-9a-f]{8}-x5-1700000000\.000123-1234\.wav$/);
-    assert.match(soundCacheFileName("noextension", 2.5, 10, 0, 20), /-x2\.5-10\.000000-20\.wav$/);
-    assert.match(soundCacheFileName("/", 5, 1, 0, 2), /^sound-[0-9a-f]{8}-x5-1\.000000-2\.wav$/);
+    assert.match(name, /^message_new__-[0-9a-f]{8}-x5-1700000000\.000123-1234-v2\.wav$/);
+    assert.match(
+      soundCacheFileName("noextension", 2.5, 10, 0, 20),
+      /-x2\.5-10\.000000-20-v2\.wav$/,
+    );
+    assert.match(soundCacheFileName("/", 5, 1, 0, 2), /^sound-[0-9a-f]{8}-x5-1\.000000-2-v2\.wav$/);
   });
 
   it("distinguishes nearby gains, source paths, and sub-second mtimes", () => {

@@ -1,6 +1,7 @@
 import type Gio from "gi://Gio";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import * as MessageTray from "resource:///org/gnome/shell/ui/messageTray.js";
 
 import { EXTENSION_UUID } from "./constants.js";
 import type { DetectorState } from "./helpers/events.js";
@@ -8,6 +9,8 @@ import { configureTranslations } from "./helpers/gettext.js";
 import { logError } from "./helpers/log.js";
 import { TouchController } from "./runtime/touch-controller.js";
 import { YubiKeyActionIndicator } from "./ui/indicator.js";
+import { NotificationTray } from "./ui/notification-tray.js";
+import { TouchNotifications } from "./ui/notifications.js";
 
 type IndicatorBox = "left" | "right";
 
@@ -20,36 +23,36 @@ function resolveIndicatorBox(position: string): IndicatorBox {
 export default class YubiKeyActionExtension extends Extension {
   private _settings: Gio.Settings | null = null;
   private _controller: TouchController | null = null;
+  private _notifications: TouchNotifications | null = null;
+  private _tray: NotificationTray | null = null;
   private _indicator: InstanceType<typeof YubiKeyActionIndicator> | null = null;
   private _mountedPosition: IndicatorBox | null = null;
   private readonly _settingsSignalIds: number[] = [];
   private _state: DetectorState = INITIAL_STATE;
-  private _enableGeneration = 0;
   private _languageGeneration = 0;
 
   override enable(): void {
     const settings = this.getSettings();
     this._settings = settings;
-    const generation = ++this._enableGeneration;
-    void this._initialize(generation, settings);
+    const refresh = () => {
+      void this._reloadLanguage(settings);
+    };
+    this._settingsSignalIds.push(settings.connect("changed::language", refresh));
+    refresh();
   }
 
-  private async _initialize(generation: number, settings: Gio.Settings): Promise<void> {
+  private async _reloadLanguage(settings: Gio.Settings): Promise<void> {
+    const generation = ++this._languageGeneration;
     try {
       await configureTranslations(this.path, settings.get_string("language"));
     } catch (error) {
       logError("failed to load translations", error);
     }
-    if (generation !== this._enableGeneration || this._settings !== settings) return;
+    if (generation !== this._languageGeneration || this._settings !== settings) return;
 
     try {
-      this._controller = new TouchController({
-        settings,
-        extensionPath: this.path,
-        onStateChange: (state) => this._handleStateChange(state),
-      });
-      this._controller.start();
-      this._connectSettings(settings);
+      if (!this._controller) this._startRuntime(settings);
+      this._unmountIndicator();
       this._mountIndicator();
     } catch (error) {
       this._cleanupRuntime(settings);
@@ -57,31 +60,24 @@ export default class YubiKeyActionExtension extends Extension {
     }
   }
 
-  private _connectSettings(settings: Gio.Settings): void {
+  private _startRuntime(settings: Gio.Settings): void {
+    const tray = new NotificationTray(MessageTray, Main.messageTray);
+    this._tray = tray;
+    this._notifications = new TouchNotifications(settings, (content) => tray.show(content));
+    this._controller = new TouchController({
+      settings,
+      extensionPath: this.path,
+      onStateChange: (state) => this._handleStateChange(state),
+    });
+    this._controller.start();
     this._settingsSignalIds.push(
       settings.connect("changed::indicator-enabled", () => this._syncIndicator()),
       settings.connect("changed::indicator-position", () => this._syncIndicator()),
-      settings.connect("changed::language", () => this._reloadLanguage(settings)),
     );
   }
 
-  private _reloadLanguage(settings: Gio.Settings): void {
-    const generation = ++this._languageGeneration;
-    const enableGeneration = this._enableGeneration;
-    const language = settings.get_string("language");
-    void configureTranslations(this.path, language)
-      .catch((error: unknown) => logError("failed to load translations", error))
-      .then(() => {
-        if (generation !== this._languageGeneration) return;
-        if (enableGeneration !== this._enableGeneration || this._settings !== settings) return;
-        if (settings.get_string("language") !== language) return;
-        if (!this._indicator) return;
-        this._unmountIndicator();
-        this._syncIndicator();
-      });
-  }
-
   private _handleStateChange(state: DetectorState): void {
+    this._notifications?.update(this._state, state);
     this._state = state;
     this._indicator?.setState(state);
   }
@@ -133,12 +129,15 @@ export default class YubiKeyActionExtension extends Extension {
     const controller = this._controller;
     this._controller = null;
     controller?.destroy();
+    this._notifications?.destroy();
+    this._notifications = null;
+    this._tray?.destroy();
+    this._tray = null;
     this._unmountIndicator();
     this._state = INITIAL_STATE;
   }
 
   override disable(): void {
-    this._enableGeneration++;
     this._languageGeneration++;
     const settings = this._settings;
     this._settings = null;

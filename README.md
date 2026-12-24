@@ -1,6 +1,6 @@
 # gnome-yubikey-action
 
-GNOME Shell extension that reacts to `yubikey-touch-detector` touch requests with a configurable alert sound, custom shell commands, and a blinking top-bar indicator.
+GNOME Shell extension that reacts to `yubikey-touch-detector` touch requests with optional desktop notifications, a configurable alert sound, custom shell commands, and a blinking top-bar indicator.
 
 The standalone `yubikey-touch-sound` script that played a sound from a systemd user service can be replaced by this extension. The `yubikey-touch-detector` dependency itself is still required.
 
@@ -8,11 +8,12 @@ The standalone `yubikey-touch-sound` script that played a sound from a systemd u
 
 - Listens to the `yubikey-touch-detector` Unix socket for GPG, U2F/FIDO, and HMAC touch events.
 - Plays a configurable alert sound on touch request starts.
+- Shows optional native GNOME notifications with custom text, priority and independent GPG, U2F and HMAC filters.
 - Amplifies quiet sound files with `ffmpeg` and caches the result, with a linear volume gain up to `10.0`.
 - Falls back across `paplay`, `pw-play`, and `canberra-gtk-play` automatically, and uses the canberra bell when the configured file is unavailable.
 - Runs arbitrary custom shell commands on touch starts, touch finishes, and detector connection changes.
 - Shows a top-bar indicator that blinks while a touch is required, changes color per state, and exposes a status menu.
-- Provides detailed libadwaita preferences with three pages: **General**, **Sound**, and **Commands**.
+- Provides detailed libadwaita preferences with three pages: **General**, **Alerts**, and **Commands**.
 - Ships with English and Brazilian Portuguese translations.
 
 ## Dependency: yubikey-touch-detector
@@ -98,21 +99,36 @@ gnome-extensions prefs gnome-yubikey-action@franciscoknebel.com
 - **Position**: left or right side of the top bar.
 - **Blink interval (ms)**: 100 to 2000 ms between bright and dim phases.
 - **Required dependency**: dependency note with the upstream repository URL.
-- **Detector socket**: status check of the resolved socket path when preferences open and after changing the custom path.
+- **Detector socket**: checks whether the path points to a Unix socket without opening a connection. The top-bar indicator shows whether the detector is connected.
 - **Custom socket path**: leave empty for the default. Use an absolute path of at most 107 UTF-8 bytes after expanding `~/`. Invalid paths stop connection attempts until corrected.
 - **Display language**: follow the system locale or choose an explicit bundled language.
 
-### Sound page
+### Alerts page
+
+**Desktop notifications** and **Alert sound** have separate switches and filters. Enable either, both, or neither. By default, sound is on and notifications are off. The indicator and custom commands work independently of both switches.
+
+#### Desktop notifications
+
+- **Show desktop notifications**: show one native GNOME notification per pending touch reason. It closes when the request ends, the detector disconnects, the reason is disabled or the extension stops. GNOME may hide normal banners earlier.
+- **Critical priority**: request a critical banner even in Do Not Disturb mode. Normal priority is the default.
+- **Notify for**: choose GPG, U2F or HMAC independently of the audio filters.
+- **Notification title** and **Notification message**: enter plain text or leave either field empty for its translated default. **Preview request** shows the result for a sample request without sending a notification.
+
+For example, use `YubiKey: {reason}` as the title and `Touch the key to continue ({event}, {trigger}).` as the message. A GPG request replaces the fields with `GPG`, `GPG_1` and `gpg-start`. Unknown fields stay literal. Changes to text and priority apply to the next request.
+
+#### Alert sound
 
 - **Enable sound alert**: master switch for the built-in alert sound.
-- **Sound file**: path to an audio file; defaults to `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`.
-- **Test sound**: applies the pending sound file path and reports amplified playback, original playback, the fallback bell, or failure. You can test a sound even when automatic alerts are disabled.
+- **Sound file**: choose a local audio file with the folder button or enter an absolute or `~/` path. The reset button restores `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga`. The notification banner adds no second sound.
+- **Test sound** applies the pending sound file path and reports amplified playback, original playback, the fallback bell, a timeout, or failure. If GSettings rejects the path, preferences restore the saved value and skip playback. You can test a sound even when automatic alerts are disabled.
 - **Volume gain**: linear gain from `1.0` to `10.0`; `5.0` is about `+14 dB`.
 - **Play alert for**: independently enable GPG, U2F/FIDO, and HMAC start events.
 
-Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the source path hash, gain, modification time and size. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
+Playback prepares audio on demand. When gain exceeds `1.0`, `ffmpeg` writes an amplified WAV into `$XDG_CACHE_HOME/gnome-yubikey-action/sound/` (usually `~/.cache/gnome-yubikey-action/sound/`). The key includes the cache format version, source path hash, gain, modification time and size. The extension regenerates older entries on demand. After generating a WAV the extension keeps it and up to 15 other recent entries. Opening preferences or changing gain does not start a conversion.
 
-If `ffmpeg` is missing or fails, the extension logs a warning and plays the original file. If the file is unavailable or all file players fail, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
+The converter accepts only the `file` input protocol. If `ffmpeg` is missing, fails or produces no audio samples, the extension logs a warning and plays the original file.
+
+Choose a short alert sound. If a player runs for 10 seconds, the extension stops it and skips further playback for that request. If the file is unavailable or all file players return errors, it tries `canberra-gtk-play -i bell`. Finish events never play the built-in sound.
 
 ### Commands page
 
@@ -120,7 +136,7 @@ If `ffmpeg` is missing or fails, the extension logs a warning and plays the orig
 - **Environment variables**: reference list for the variables exposed to every command.
 - **Example commands**: ready-to-copy recipes for notifications, media control, logging, webhooks, push notifications, per-reason sounds, detector disconnect warnings, and custom scripts, with prerequisite notes where needed.
 
-Each rule is stored in a relocatable GSettings instance with four keys. The table shows schema defaults. To preserve existing rules, the schema default for `enabled` remains `true`; the preferences explicitly write `false` on creation.
+Each rule is stored in a relocatable GSettings instance with four keys. The table shows schema defaults. To preserve existing rules, the schema default for `enabled` remains `true`. Preferences add a rule to the list only after saving it with `enabled` set to `false`. If GSettings rejects an addition, removal or command edit, preferences show an error and keep the previously saved commands.
 
 | Key       | Type   | Default     | Description                                                               |
 | --------- | ------ | ----------- | ------------------------------------------------------------------------- |
@@ -146,6 +162,13 @@ Main schema: `org.gnome.shell.extensions.gnome-yubikey-action`
 | ----------------------------- | -------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | `language`                    | string   | `''`                                                           | UI language code or empty to follow the system locale                             |
 | `detector-socket-path`        | string   | `''`                                                           | Socket path override; empty uses `$XDG_RUNTIME_DIR/yubikey-touch-detector.socket` |
+| `notification-enabled`        | bool     | `false`                                                        | Show native desktop notifications                                                 |
+| `notification-title`          | string   | `''`                                                           | Title template; empty uses the translated default                                 |
+| `notification-body`           | string   | `''`                                                           | Message template; empty uses the translated default                               |
+| `notification-critical`       | bool     | `false`                                                        | Use critical priority                                                             |
+| `notification-on-gpg`         | bool     | `true`                                                         | Notify on GPG touch requests                                                      |
+| `notification-on-u2f`         | bool     | `true`                                                         | Notify on U2F touch requests                                                      |
+| `notification-on-mac`         | bool     | `true`                                                         | Notify on HMAC touch requests                                                     |
 | `sound-enabled`               | bool     | `true`                                                         | Play alert sound on supported touch start events                                  |
 | `sound-file`                  | string   | `/usr/share/sounds/freedesktop/stereo/message-new-instant.oga` | Audio file path                                                                   |
 | `sound-volume`                | double   | `5.0`                                                          | Linear volume gain, range `1.0` to `10.0`                                         |
@@ -206,7 +229,7 @@ gsettings --schemadir "$SCHEMADIR" get \
 
 These recipes are also shown in **Commands > Example commands**. Adapt paths, topics, and URLs before enabling them.
 
-Desktop notification:
+Desktop notification using a custom command (disable built-in notifications for the same reasons to avoid duplicates):
 
 ```sh
 notify-send -u critical "YubiKey" "Touch the security key to continue ($YUBIKEY_ACTION_REASON)"
@@ -237,7 +260,7 @@ Call a Home Assistant webhook or another local HTTP endpoint (replace the webhoo
 curl -fsS --max-time 5 -X POST -H 'Content-Type: application/json' -d '{"state":"on"}' http://homeassistant.local:8123/api/webhook/your-webhook-id
 ```
 
-Play a different sound for U2F/FIDO events (requires `paplay`; disable the built-in U2F alert under **Sound > Play alert for** to avoid overlapping sounds):
+Play a different sound for U2F/FIDO events (requires `paplay`; disable the built-in U2F alert under **Alerts > Play alert for** to avoid overlapping sounds):
 
 ```sh
 paplay ~/sounds/u2f.oga
@@ -289,12 +312,15 @@ The extension defaults mirror the previous setup: `message-new-instant.oga` at v
 
 The runtime smoke test needs Python 3, `ffmpeg`, `setsid` and `/bin/kill`. It generates a temporary WAV and uses an isolated cache, fake detector and fake players.
 
+The optional Shell integration test requires `gnome-shell-test-tool` with `--headless` and `--extension` support, `gnome-extensions`, `dbus-run-session`, `timeout` and software rendering. It runs the ZIP on a private session bus with temporary settings and a simulated detector. It does not change your installed extension or services.
+
 ```bash
 npm ci
 npm run check          # typecheck, lint, formatting, i18n, Node tests
 npm run test:gjs       # GJS runtime smoke test with fake detector and player
 npm run test:prefs     # GJS Adw preferences page smoke test (needs a display; use xvfb-run -a when headless)
 npm run pack           # build, compile schemas and translations, validate zip
+npm run test:shell     # pack and exercise the panel and notifications in headless GNOME Shell
 npm run check:all      # check + GJS smoke test
 ```
 

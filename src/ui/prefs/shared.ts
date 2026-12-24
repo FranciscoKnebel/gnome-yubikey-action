@@ -3,8 +3,15 @@ import Gio from "gi://Gio";
 import type GObject from "gi://GObject";
 import Gtk from "gi://Gtk?version=4.0";
 
-export interface DisposablePage {
-  cleanup(): void;
+import { gettext as _ } from "../../helpers/gettext.js";
+
+export function showWriteError(widget: Gtk.Widget): void {
+  const window = widget.get_root();
+  if (window instanceof Adw.PreferencesWindow) {
+    window.add_toast(
+      Adw.Toast.new(_("Could not save this change. The previous settings still apply.")),
+    );
+  }
 }
 
 export interface SettingsBinding {
@@ -12,14 +19,8 @@ export interface SettingsBinding {
   property: string;
 }
 
-export function isDisposablePage(
-  page: Adw.PreferencesPage,
-): page is Adw.PreferencesPage & DisposablePage {
-  return "cleanup" in page && typeof page.cleanup === "function";
-}
-
-function isDisposableWidget(widget: Gtk.Widget): widget is Gtk.Widget & DisposablePage {
-  return "cleanup" in widget && typeof widget.cleanup === "function";
+export function cleanupWidget(widget: Gtk.Widget): void {
+  if ("cleanup" in widget && typeof widget.cleanup === "function") widget.cleanup();
 }
 
 export function bindSetting(
@@ -44,7 +45,7 @@ export function clearListBox(listBox: Gtk.ListBox): void {
   let child = listBox.get_first_child();
   while (child) {
     const next = child.get_next_sibling();
-    if (isDisposableWidget(child)) child.cleanup();
+    cleanupWidget(child);
     listBox.remove(child);
     child = next;
   }
@@ -65,7 +66,6 @@ export function bindEnumCombo<Value extends string>(
   key: string,
   values: readonly Value[],
   labels: readonly string[],
-  guard: (value: string) => value is Value,
   fallback: Value,
   row: Adw.ComboRow,
   changedIds: number[],
@@ -73,21 +73,27 @@ export function bindEnumCombo<Value extends string>(
   row.model = Gtk.StringList.new([...labels]);
   const fallbackIndex = Math.max(0, values.indexOf(fallback));
 
-  const updateFromSettings = () => {
+  const savedIndex = () => {
     const value = settings.get_string(key);
-    const index = guard(value) ? values.indexOf(value) : -1;
-    const selected = index >= 0 ? index : fallbackIndex;
-    if (row.selected !== selected) row.selected = selected;
+    const index = values.findIndex((item) => item === value);
+    return index >= 0 ? index : fallbackIndex;
+  };
+  const updateFromSettings = () => {
+    row.selected = savedIndex();
   };
 
+  changedIds.push(settings.connect(`changed::${key}`, updateFromSettings));
   updateFromSettings();
 
   row.connect("notify::selected", (combo: Adw.ComboRow) => {
+    const previous = savedIndex();
+    if (combo.selected === previous) return;
     const value = values[combo.selected] ?? fallback;
-    if (settings.get_string(key) !== value) settings.set_string(key, value);
+    if (!settings.set_string(key, value)) {
+      combo.selected = previous;
+      showWriteError(combo);
+    }
   });
-
-  changedIds.push(settings.connect(`changed::${key}`, updateFromSettings));
 }
 
 export function bindEntryWithApply(
@@ -95,45 +101,26 @@ export function bindEntryWithApply(
   key: string,
   row: Adw.EntryRow,
   changedIds: number[],
-): () => void {
+): () => boolean {
+  const refresh = () => {
+    const value = settings.get_string(key);
+    if (row.text !== value) row.text = value;
+  };
   const apply = () => {
     const value = row.text.trim();
-    if (settings.get_string(key) !== value) settings.set_string(key, value);
+    const saved = settings.get_string(key) === value || settings.set_string(key, value);
+    refresh();
+    if (!saved) showWriteError(row);
+    return saved;
   };
   row.connect("apply", apply);
   row.connect("entry-activated", apply);
-  changedIds.push(
-    settings.connect(`changed::${key}`, () => {
-      const value = settings.get_string(key);
-      if (row.text !== value) row.text = value;
-    }),
-  );
+  changedIds.push(settings.connect(`changed::${key}`, refresh));
+  refresh();
   return apply;
 }
 
-export function bindIntSpinRow(
-  settings: Gio.Settings,
-  key: string,
-  title: string,
-  subtitle: string,
-  lower: number,
-  upper: number,
-  step: number,
-  bindings: SettingsBinding[],
-): Adw.SpinRow {
-  const adjustment = new Gtk.Adjustment({
-    lower,
-    upper,
-    step_increment: step,
-    page_increment: step * 5,
-    value: settings.get_int(key),
-  });
-  const row = new Adw.SpinRow({ title, subtitle, adjustment, digits: 0 });
-  bindSetting(settings, key, adjustment, "value", bindings);
-  return row;
-}
-
-export function bindDoubleSpinRow(
+export function bindSpinRow(
   settings: Gio.Settings,
   key: string,
   title: string,
@@ -149,7 +136,6 @@ export function bindDoubleSpinRow(
     upper,
     step_increment: step,
     page_increment: step * 5,
-    value: settings.get_double(key),
   });
   const row = new Adw.SpinRow({ title, subtitle, adjustment, digits });
   bindSetting(settings, key, adjustment, "value", bindings);

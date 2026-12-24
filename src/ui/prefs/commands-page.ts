@@ -14,6 +14,7 @@ import {
   bindSetting,
   clearListBox,
   createTextRow,
+  showWriteError,
   unbindSettings,
   type SettingsBinding,
 } from "./shared.js";
@@ -73,7 +74,6 @@ export const CommandExpanderRow = GObject.registerClass(
         "event",
         TRIGGER_IDS,
         TRIGGER_IDS.map((trigger) => triggerLabel(trigger)),
-        isTriggerId,
         DEFAULT_TRIGGER,
         eventRow,
         this._signalIds,
@@ -124,6 +124,7 @@ export const CommandExpanderRow = GObject.registerClass(
         monospace: true,
         accepts_tab: false,
       });
+      label.set_mnemonic_widget(textView);
       textView.buffer.text = drafts.get(rule.id) ?? rule.command;
 
       const actions = new Gtk.Box({ spacing: 6, halign: Gtk.Align.END });
@@ -133,9 +134,10 @@ export const CommandExpanderRow = GObject.registerClass(
       actions.append(discard);
       actions.append(apply);
       const update = () => {
-        actions.sensitive = textView.buffer.text !== this._settings.get_string("command");
-        if (actions.sensitive) drafts.set(rule.id, textView.buffer.text);
+        const text = textView.buffer.text;
+        if (text !== this._settings.get_string("command")) drafts.set(rule.id, text);
         else drafts.delete(rule.id);
+        actions.sensitive = drafts.has(rule.id);
       };
       const reload = () => {
         textView.buffer.text = this._settings.get_string("command");
@@ -143,12 +145,12 @@ export const CommandExpanderRow = GObject.registerClass(
       };
       discard.connect("clicked", reload);
       apply.connect("clicked", () => {
-        this._settings.set_string("command", textView.buffer.text);
+        if (!this._settings.set_string("command", textView.buffer.text)) showWriteError(this);
         update();
       });
       const changedId = textView.buffer.connect("changed", update);
       const settingsId = this._settings.connect("changed::command", () => {
-        if (actions.sensitive) update();
+        if (drafts.has(rule.id)) update();
         else reload();
       });
       update();
@@ -230,7 +232,9 @@ export const CommandsPreferencesPage = GObject.registerClass(
         valign: Gtk.Align.CENTER,
       });
       addButton.add_css_class("suggested-action");
-      addButton.connect("clicked", () => this._store.add());
+      addButton.connect("clicked", () => {
+        if (this._store.add() === null) showWriteError(this);
+      });
       group.set_header_suffix(addButton);
 
       const listBox = new Gtk.ListBox({
@@ -267,7 +271,7 @@ export const CommandsPreferencesPage = GObject.registerClass(
               this._store.settingsFor(rule.id),
               rule,
               () => {
-                this._store.remove(rule.id);
+                if (!this._store.remove(rule.id)) showWriteError(this);
               },
               drafts,
             ),
@@ -275,8 +279,8 @@ export const CommandsPreferencesPage = GObject.registerClass(
         }
       };
 
+      this._signalIds.push(this._settings.connect("changed::command-order", render));
       render();
-      this._signalIds.push(settingsOrderSignal(this._settings, render));
       group.add(listBox);
       return group;
     }
@@ -322,7 +326,3 @@ export const CommandsPreferencesPage = GObject.registerClass(
     }
   },
 );
-
-function settingsOrderSignal(settings: Gio.Settings, render: () => void): number {
-  return settings.connect("changed::command-order", render);
-}

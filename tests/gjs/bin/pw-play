@@ -1,0 +1,3 @@
+#!/bin/sh
+printf 'pw-play %s\n' "$*" >> "${FAKE_PLAYER_LOG:?}"
+exit 1

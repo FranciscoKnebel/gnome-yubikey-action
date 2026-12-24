@@ -2,8 +2,6 @@ import type { TouchDispatchEvent, TouchReason } from "./events.js";
 
 export interface SoundSettings {
   readonly enabled: boolean;
-  readonly file: string;
-  readonly volume: number;
   readonly onGpg: boolean;
   readonly onU2f: boolean;
   readonly onMac: boolean;
@@ -38,6 +36,8 @@ export function hashString(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
+const MAX_CACHE_STEM_LENGTH = 128;
+
 export function soundCacheFileName(
   soundFile: string,
   volume: number,
@@ -56,11 +56,23 @@ export function soundCacheFileName(
   }
   const dot = baseName.lastIndexOf(".");
   const stem = (dot > 0 ? baseName.slice(0, dot) : baseName).replace(/[^A-Za-z0-9._-]/g, "_");
-  const safeStem = stem.slice(0, 128) || "sound";
+  const safeStem = stem.slice(0, MAX_CACHE_STEM_LENGTH) || "sound";
   const pathHash = hashString(soundFile);
   const cacheVolume = String(clampVolume(volume));
   const usec = String(Math.max(0, Math.trunc(mtimeUsec))).padStart(6, "0");
-  return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}.wav`;
+  // Read only v2 entries because older conversions could produce empty WAV headers.
+  return `${safeStem}-${pathHash}-x${cacheVolume}-${mtimeSeconds}.${usec}-${size}-v2.wav`;
+}
+
+export function isSoundCacheFileName(name: string): boolean {
+  const match =
+    /^([A-Za-z0-9._-]+)-[0-9a-f]{8}-x(\d+(?:\.\d+)?)-(?:0|[1-9]\d*)\.\d{6}-(?:0|[1-9]\d*)(-v2)?\.wav$/.exec(
+      name,
+    );
+  if (!match) return false;
+  const [, stem, gain, version] = match;
+  if (!stem || !gain || (version && stem.length > MAX_CACHE_STEM_LENGTH)) return false;
+  return String(clampVolume(Number(gain))) === gain;
 }
 
 export function ffmpegArguments(source: string, output: string, volume: number): string[] {
@@ -68,6 +80,10 @@ export function ffmpegArguments(source: string, output: string, volume: number):
     "-y",
     "-v",
     "error",
+    "-abort_on",
+    "empty_output",
+    "-protocol_whitelist",
+    "file",
     "-i",
     source,
     "-af",

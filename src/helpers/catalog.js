@@ -1,9 +1,15 @@
-export function parseCatalog(bytes: Uint8Array): Map<string, string> {
+// @ts-check
+/**
+ * @param {Uint8Array} bytes
+ * @returns {Map<string, string>}
+ */
+export function parseCatalog(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = view.getUint32(0, true);
   const little = magic === 0x950412de;
   if (!little && magic !== 0xde120495) throw new Error("Invalid MO magic");
-  const word = (offset: number) => view.getUint32(offset, little);
+  /** @param {number} offset */
+  const word = (offset) => view.getUint32(offset, little);
   if (word(4) !== 0) throw new Error("Unsupported MO revision");
 
   const count = word(8);
@@ -11,7 +17,11 @@ export function parseCatalog(bytes: Uint8Array): Map<string, string> {
   const translated = word(16);
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
-  const read = (table: number, index: number) => {
+  /**
+   * @param {number} table
+   * @param {number} index
+   */
+  const read = (table, index) => {
     const length = word(table + index * 8);
     const offset = word(table + index * 8 + 4);
     if (offset + length >= bytes.length || bytes[offset + length] !== 0) {
@@ -20,7 +30,8 @@ export function parseCatalog(bytes: Uint8Array): Map<string, string> {
     return decoder.decode(bytes.subarray(offset, offset + length));
   };
 
-  const catalog = new Map<string, string>();
+  /** @type {Map<string, string>} */
+  const catalog = new Map();
   for (let index = 0; index < count; index++) {
     catalog.set(read(original, index), read(translated, index));
   }

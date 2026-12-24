@@ -1,4 +1,4 @@
-import type { TouchReason, TriggerId } from "../helpers/events.js";
+import { TOUCH_START_EVENTS, type TouchReason, type TriggerId } from "../helpers/events.js";
 import { gettext as _ } from "../helpers/gettext.js";
 
 export function triggerLabel(trigger: TriggerId): string {
@@ -42,9 +42,7 @@ export function reasonLabel(reason: TouchReason): string {
 }
 
 export function formatReasons(reasons: ReadonlySet<TouchReason>): string {
-  const ordered: TouchReason[] = ["gpg", "u2f", "mac"];
-  return ordered
-    .filter((reason) => reasons.has(reason))
-    .map((reason) => reasonLabel(reason))
+  return TOUCH_START_EVENTS.filter(({ reason }) => reasons.has(reason))
+    .map(({ reason }) => reasonLabel(reason))
     .join(", ");
 }

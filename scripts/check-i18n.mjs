@@ -1,14 +1,18 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { parseCatalog } from "../src/helpers/catalog.js";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sourceDirectory = join(root, "src");
 const poDirectory = join(sourceDirectory, "po");
 const linguasPath = join(poDirectory, "LINGUAS");
 const languageSentinel = "LANGUAGE_NAME";
+const compile = process.argv.includes("--compile");
+const distLocale = join(root, "dist", "locale");
 const verbose = process.argv.includes("-v") || process.argv.includes("--verbose");
 
 function walk(directory) {
@@ -17,15 +21,11 @@ function walk(directory) {
     const full = join(directory, entry);
     if (statSync(full).isDirectory()) {
       if (entry !== "node_modules") files.push(...walk(full));
-    } else if (entry.endsWith(".ts") && !entry.endsWith(".d.ts")) {
+    } else if (/\.[jt]s$/.test(entry) && !entry.endsWith(".d.ts")) {
       files.push(full);
     }
   }
   return files;
-}
-
-function unescapePo(value) {
-  return JSON.parse(`"${value}"`);
 }
 
 function extractSourceStrings() {
@@ -35,47 +35,29 @@ function extractSourceStrings() {
     const source = readFileSync(file, "utf-8");
     let match;
     while ((match = pattern.exec(source)) !== null) {
-      strings.add(unescapePo(match[2]));
+      strings.add(JSON.parse(`"${match[2]}"`));
     }
   }
   return strings;
 }
 
-function parsePo(text) {
-  const entries = new Map();
-  let current = null;
-  let field = null;
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) {
-      if (current && current.msgid !== null) entries.set(current.msgid, current.msgstr ?? "");
-      current = null;
-      field = null;
-      continue;
-    }
-    if (trimmed.startsWith("msgid ")) {
-      if (current && current.msgid !== null) entries.set(current.msgid, current.msgstr ?? "");
-      current = { msgid: JSON.parse(trimmed.slice(6)), msgstr: "" };
-      field = "msgid";
-      continue;
-    }
-    if (trimmed.startsWith("msgstr ") && current) {
-      current.msgstr = JSON.parse(trimmed.slice(7));
-      field = "msgstr";
-      continue;
-    }
-    if (trimmed.startsWith('"') && current) {
-      const content = JSON.parse(trimmed);
-      if (field === "msgid") current.msgid += content;
-      else if (field === "msgstr") current.msgstr += content;
-    }
+function compileCatalog(path) {
+  const input = readFileSync(path);
+  const source = input.toString("utf8");
+  // Runtime lookups use only plain singular msgids.
+  if (/^\s*(?:msgctxt|msgid_plural|msgstr\[)/m.test(source)) {
+    throw new Error(`${path}: contextual and plural translations are not supported`);
   }
-  if (current && current.msgid !== null) entries.set(current.msgid, current.msgstr ?? "");
-  return entries;
+  if (/^\s*#[,=].*\bfuzzy\b/m.test(source)) {
+    throw new Error(`${path}: fuzzy translations are excluded from compiled catalogs`);
+  }
+  return execFileSync("msgfmt", ["--check", "--check-format", "-o", "-", "-"], { input });
 }
 
 function placeholders(value) {
-  return (value.match(/%%|%(?:\d+\$)?[sdif]/g) ?? []).toSorted().join(",");
+  return (value.match(/%%|%(?:\d+\$)?[sdif]|\{(?:reason|event|trigger)\}/g) ?? [])
+    .toSorted()
+    .join(",");
 }
 
 const sourceStrings = extractSourceStrings();
@@ -84,15 +66,21 @@ const linguas = readFileSync(linguasPath, "utf-8")
   .map((line) => line.trim())
   .filter((line) => line && !line.startsWith("#"));
 
+if (!linguas.includes("en") || !linguas.includes("pt_BR")) {
+  throw new Error("LINGUAS must include en and pt_BR");
+}
+const catalogs = [];
 let failed = false;
 for (const code of linguas) {
+  if (!/^[A-Za-z0-9][A-Za-z0-9_@-]*$/.test(code)) throw new Error(`Invalid language code: ${code}`);
   const path = join(poDirectory, `${code}.po`);
   if (!existsSync(path)) {
     console.error(`✗ missing ${relative(root, path)}`);
     failed = true;
     continue;
   }
-  const entries = parsePo(readFileSync(path, "utf-8"));
+  const bytes = compileCatalog(path);
+  const entries = parseCatalog(bytes);
   for (const string of sourceStrings) {
     const translated = entries.get(string);
     if (!translated) {
@@ -103,26 +91,24 @@ for (const code of linguas) {
       failed = true;
     }
   }
-  if (!entries.get(languageSentinel)) {
+  const name = entries.get(languageSentinel);
+  if (!name) {
     console.error(`✗ ${code}.po: missing Language Sentinel "${languageSentinel}"`);
     failed = true;
   }
-  if (spawnSync("msgfmt", ["--version"], { encoding: "utf-8" }).status !== 0) {
-    console.error("✗ msgfmt not found; install gettext to validate translation catalogs");
-    failed = true;
-  } else {
-    const result = spawnSync(
-      "msgfmt",
-      ["--check", "--check-format", "-o", "/dev/null", "--", path],
-      { encoding: "utf-8" },
-    );
-    if (result.status !== 0) {
-      console.error(`✗ ${code}.po: ${(result.stderr || "msgfmt failed").trim()}`);
-      failed = true;
-    }
-  }
+  catalogs.push({ code, name, bytes });
   if (verbose) console.log(`✓ ${code}.po: ${entries.size} entries`);
 }
 
 if (failed) process.exit(1);
+if (compile) {
+  const languages = [];
+  for (const { code, name, bytes } of catalogs) {
+    const directory = join(distLocale, code, "LC_MESSAGES");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, "gnome-yubikey-action.mo"), bytes);
+    languages.push({ code, name });
+  }
+  writeFileSync(join(distLocale, "languages.json"), JSON.stringify(languages, null, 2) + "\n");
+}
 console.log(`✓ i18n check passed (${sourceStrings.size} strings, ${linguas.length} languages)`);

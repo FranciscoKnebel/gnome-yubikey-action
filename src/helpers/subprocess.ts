@@ -31,43 +31,28 @@ function createLauncher(options: ProcessOptions): Gio.SubprocessLauncher {
   return launcher;
 }
 
-/** Starts a process and reaps it asynchronously without blocking the shell. */
+/** Starts a process. The caller owns its lifetime and must await wait_async. */
 export function spawnProcess(
   args: readonly string[],
-  options: ProcessOptions = {},
-  active?: Set<Gio.Subprocess>,
+  options: Pick<ProcessOptions, "cwd" | "env"> = {},
 ): Gio.Subprocess | null {
   if (args.length === 0) return null;
-  let subprocess: Gio.Subprocess;
   try {
-    subprocess = createLauncher(options).spawnv([...args]);
+    return createLauncher(options).spawnv([...args]);
   } catch (error) {
     logWarn("failed to spawn command", args[0], error instanceof Error ? error.message : error);
     return null;
   }
-
-  active?.add(subprocess);
-  void subprocess
-    .wait_async(null)
-    .catch(() => false)
-    .finally(() => active?.delete(subprocess));
-  return subprocess;
 }
 
-/** Runs a process to completion, returning true only when it exits successfully. */
+/** Wait for the child to exit even if it is cancelled or exceeds its deadline. */
 export async function runProcess(
   args: readonly string[],
   options: ProcessOptions = {},
-): Promise<boolean> {
-  if (args.length === 0) return false;
-  if (options.cancellable?.is_cancelled()) return false;
-  let subprocess: Gio.Subprocess;
-  try {
-    subprocess = createLauncher(options).spawnv([...args]);
-  } catch (error) {
-    logWarn("failed to run command", args[0], error instanceof Error ? error.message : error);
-    return false;
-  }
+): Promise<"success" | "failed" | "timeout"> {
+  if (options.cancellable?.is_cancelled()) return "failed";
+  const subprocess = spawnProcess(args, options);
+  if (!subprocess) return "failed";
 
   let timedOut = false;
   let timeoutId: number | null = null;
@@ -80,34 +65,27 @@ export async function runProcess(
     });
   }
 
-  const cancellable = options.cancellable;
-  let cancelId: number | null = null;
-  if (cancellable) {
-    if (cancellable.is_cancelled()) {
-      subprocess.force_exit();
-      if (timeoutId !== null) {
-        GLib.Source.remove(timeoutId);
-        timeoutId = null;
-      }
-      try {
-        await subprocess.wait_async(null);
-      } catch {
-        // The process was already force-exited; nothing else to reap.
-      }
-      return false;
-    }
-    cancelId = cancellable.connect(() => subprocess.force_exit());
-  }
+  const clearTimeoutSource = () => {
+    if (timeoutId === null) return;
+    GLib.Source.remove(timeoutId);
+    timeoutId = null;
+  };
+  const { cancellable } = options;
+  const cancelId = cancellable?.connect(() => {
+    clearTimeoutSource();
+    subprocess.force_exit();
+  });
 
   try {
     await subprocess.wait_async(null);
   } catch {
-    return false;
+    return "failed";
   } finally {
-    if (timeoutId !== null) GLib.Source.remove(timeoutId);
-    if (cancellable && cancelId !== null) cancellable.disconnect(cancelId);
+    clearTimeoutSource();
+    if (cancelId) cancellable?.disconnect(cancelId);
   }
 
-  if (timedOut || cancellable?.is_cancelled()) return false;
-  return subprocess.get_successful();
+  if (cancellable?.is_cancelled()) return "failed";
+  if (timedOut) return "timeout";
+  return subprocess.get_successful() ? "success" : "failed";
 }
