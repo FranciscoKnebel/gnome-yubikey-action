@@ -38,7 +38,9 @@ if source.name == "empty.wav":
     sys.exit(0)
 if source.name == "cancel.wav":
     Path(sys.argv[-1]).write_bytes(b"unfinished")
-    (root / "converting").write_text(str(os.getpid()))
+    marker = root / "converting.tmp"
+    marker.write_text(str(os.getpid()))
+    marker.replace(root / "converting")
     time.sleep(10)
     sys.exit(1)
 with (root / "conversions").open("a") as log:

@@ -1,7 +1,7 @@
 import GLib from "gi://GLib";
 
-export async function until(condition, message) {
-  const deadline = GLib.get_monotonic_time() + 3_000_000;
+export async function until(condition, message, timeoutMs = 3000) {
+  const deadline = GLib.get_monotonic_time() + timeoutMs * 1000;
   while (!condition()) {
     if (GLib.get_monotonic_time() >= deadline) throw new Error(message);
     await new Promise((resolve) =>

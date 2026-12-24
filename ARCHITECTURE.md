@@ -24,7 +24,7 @@ src/
 │   ├── commands.ts                # pure command identifiers, rule matching, env builder
 │   ├── sound.ts                   # pure sound decisions, gain math, cache names, player plans
 │   ├── paths.ts                   # pure home expansion and detector socket resolution
-│   ├── catalog.ts                 # pure compiled MO catalog parser
+│   ├── catalog.js                 # pure MO parser shared by GJS and the Node validator
 │   ├── gettext.ts                 # bundled catalog loader for extension and prefs
 │   ├── log.ts                     # prefixed logging helpers
 │   ├── subprocess.ts              # Gio.Subprocess spawn/run wrappers with reaping/timeouts
@@ -49,7 +49,7 @@ src/
 
 ## Boundaries
 
-- Pure modules (`events.ts`, `commands.ts`, `sound.ts`, `paths.ts`, `catalog.ts`, `constants.ts`) must not import `gi://` or `resource:///` modules. They are tested directly in Node.
+- Pure modules (`events.ts`, `commands.ts`, `sound.ts`, `paths.ts`, `catalog.js`, `constants.ts`) must not import `gi://` or `resource:///` modules. They are tested directly in Node.
 - GJS adapters (`socket-client.ts`, `sound-player.ts`, `subprocess.ts`, `command-store.ts`, `gettext.ts`) may import `gi://Gio`, `gi://GLib`, and `gi://GObject` only.
 - `runtime/touch-controller.ts` coordinates helpers and exposes only `DetectorState` callbacks; it does not import UI modules.
 - `ui/indicator.ts` renders state and never opens the socket or executes commands.
@@ -91,7 +91,7 @@ The main schema holds global UI, sound, indicator, and socket settings. Custom c
 - `tsc -p tsconfig.json` compiles `src/**/*.ts` to `dist/**/*.js` as ESM.
 - `scripts/build-tests.mjs` compiles pure modules and Node tests to CommonJS under `dist-test/`.
 - `scripts/copy-assets.mjs` copies metadata, stylesheet, icons, and schema XML into `dist/`.
-- `scripts/check-i18n.mjs` validates source strings, placeholders and every translation listed in `LINGUAS`. With `--compile` it also writes the checked catalogs and `languages.json` under `dist/locale/`.
+- `scripts/check-i18n.mjs` validates the compiled MO entries for each language in `LINGUAS` with the same parser that GJS uses. The parser uses type-checked JavaScript so Node can run the check before a build. With `--compile` the script writes the validated bytes and `languages.json` under `dist/locale/`.
 - `glib-compile-schemas` compiles schemas for source tests and for the packaged extension.
 - `scripts/check-package.py` validates required zip entries, metadata, version, and compiled translations.
 - `tests/gjs/run-runtime.py` isolates the cache before GJS starts. `runtime-smoke.js` exercises reconnection, command groups, per-rule triggers, live rule edits, WAV amplification, playback timeouts and fallback order. `cache-failures.js` covers empty output and cancellation during conversion.

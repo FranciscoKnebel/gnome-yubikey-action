@@ -9,6 +9,7 @@ import { soundCacheFileName } from "../../dist/helpers/sound.js";
 import { TouchController } from "../../dist/runtime/touch-controller.js";
 import { TouchNotifications } from "../../dist/ui/notifications.js";
 import { testNotificationTray } from "./notification-tray.js";
+import { until } from "./until.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(message);
@@ -125,13 +126,11 @@ const disabled = addRule("mac-start", record("stale-disabled"));
 const removed = addRule("mac-start", record("stale-removed"));
 const changed = addRule("mac-start", record("stale-command"));
 
-const waitStart = GLib.get_monotonic_time();
-while (!GLib.file_test(socketPath, GLib.FileTest.EXISTS)) {
-  if (GLib.get_monotonic_time() - waitStart > 2_000_000) {
-    throw new Error("fake detector did not create its socket in time");
-  }
-  GLib.usleep(20_000);
-}
+await until(
+  () => GLib.file_test(socketPath, GLib.FileTest.EXISTS),
+  "fake detector did not create its socket in time",
+  2000,
+);
 
 const info = Gio.File.new_for_path(fixture).query_info(
   "time::modified,time::modified-usec,standard::size",
@@ -186,36 +185,27 @@ function readLines(path) {
   return new TextDecoder().decode(GLib.file_get_contents(path)[1]).trim().split("\n");
 }
 
-function waitUntil(condition, message) {
-  const loop = new GLib.MainLoop(null, false);
-  const deadline = GLib.get_monotonic_time() + 5_000_000;
-  let ready = false;
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 25, () => {
-    ready = condition();
-    if (!ready && GLib.get_monotonic_time() < deadline) return GLib.SOURCE_CONTINUE;
-    loop.quit();
-    return GLib.SOURCE_REMOVE;
-  });
-  loop.run();
-  assert(ready, message);
-}
-
 try {
-  waitUntil(() => {
-    const commands = readLines(commandLogPath);
-    return (
-      commands.filter((line) => line === "connected").length >= 2 &&
-      commands.some((line) => /^running:\d+$/.test(line)) &&
-      commands.includes("updated") &&
-      commands.includes("added") &&
-      readLines(playerLogPath).length >= 1
-    );
-  }, "timed out waiting for reconnect, child process and U2F playback");
-  waitUntil(
+  await until(
+    () => {
+      const commands = readLines(commandLogPath);
+      return (
+        commands.filter((line) => line === "connected").length >= 2 &&
+        commands.some((line) => /^running:\d+$/.test(line)) &&
+        commands.includes("updated") &&
+        commands.includes("added") &&
+        readLines(playerLogPath).length >= 1
+      );
+    },
+    "timed out waiting for reconnect, child process and U2F playback",
+    5000,
+  );
+  await until(
     () =>
       !GLib.file_test(legacyCache, GLib.FileTest.EXISTS) &&
       oldEntries.filter((path) => GLib.file_test(path, GLib.FileTest.EXISTS)).length === 15,
     "cache pruning did not finish before shutdown",
+    5000,
   );
 } finally {
   controller.destroy();
@@ -225,9 +215,10 @@ try {
 const commandLines = readLines(commandLogPath);
 assert(!commandLines.some((line) => line.startsWith("stale-")), "ran a stale command rule");
 const childPid = commandLines.find((line) => line.startsWith("running:")).split(":")[1];
-waitUntil(
+await until(
   () => !GLib.file_test(`/proc/${childPid}`, GLib.FileTest.EXISTS),
   "command group was not stopped",
+  5000,
 );
 assert(
   commandLines.includes("connected"),

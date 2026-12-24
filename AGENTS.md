@@ -31,7 +31,7 @@ npm run install:local   # pack and install with gnome-extensions
 
 - TypeScript strict mode, no `any` without justification, no non-null assertions, no unsafe type assertions.
 - Run `npm run format` before committing. oxfmt uses double quotes, semicolons, trailing commas, 100-column width, sorted imports.
-- Keep one responsibility per file. Pure logic belongs in `src/helpers/{events,commands,sound,paths,catalog}.ts` and must stay free of `gi://` imports so Node tests can run without a GJS runtime.
+- Keep one responsibility per file. Pure logic belongs in `src/helpers/{events,commands,sound,paths}.ts` and `src/helpers/catalog.js` and must stay free of `gi://` imports so Node tests can run without a GJS runtime.
 - GJS-only helpers live next to pure helpers and import only `Gio`, `GLib`, `GObject`, or Shell resource modules as needed.
 - Never import UI modules from helpers or runtime code. The indicator renders state; the controller owns socket, sound, and command actions.
 - Avoid comments unless they explain a non-obvious constraint. Use clear names and small functions.

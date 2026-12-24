@@ -4,6 +4,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { parseCatalog } from "../src/helpers/catalog.js";
+
 const root = fileURLToPath(new URL("..", import.meta.url));
 const sourceDirectory = join(root, "src");
 const poDirectory = join(sourceDirectory, "po");
@@ -19,15 +21,11 @@ function walk(directory) {
     const full = join(directory, entry);
     if (statSync(full).isDirectory()) {
       if (entry !== "node_modules") files.push(...walk(full));
-    } else if (entry.endsWith(".ts") && !entry.endsWith(".d.ts")) {
+    } else if (/\.[jt]s$/.test(entry) && !entry.endsWith(".d.ts")) {
       files.push(full);
     }
   }
   return files;
-}
-
-function unescapePo(value) {
-  return JSON.parse(`"${value}"`);
 }
 
 function extractSourceStrings() {
@@ -37,39 +35,23 @@ function extractSourceStrings() {
     const source = readFileSync(file, "utf-8");
     let match;
     while ((match = pattern.exec(source)) !== null) {
-      strings.add(unescapePo(match[2]));
+      strings.add(JSON.parse(`"${match[2]}"`));
     }
   }
   return strings;
 }
 
-function parsePo(text) {
-  const entries = new Map();
-  let current;
-  let field;
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    // Runtime gettext looks up plain singular msgids only.
-    if (/^(?:msgctxt|msgid_plural|msgstr\[)/.test(trimmed)) {
-      throw new Error("Contextual and plural translations are not supported by the extension");
-    }
-    if (trimmed.startsWith("#,") && /\bfuzzy\b/.test(trimmed)) {
-      throw new Error("Fuzzy translations are excluded from compiled catalogs");
-    }
-    const start = /^(msgid|msgstr)\s+(.+)$/.exec(trimmed);
-    if (start) {
-      field = start[1];
-      if (field === "msgid") {
-        if (current) entries.set(current.msgid, current.msgstr);
-        current = { msgid: "", msgstr: "" };
-      }
-      current[field] = JSON.parse(start[2]);
-    } else if (trimmed.startsWith('"') && current) {
-      current[field] += JSON.parse(trimmed);
-    }
+function compileCatalog(path) {
+  const input = readFileSync(path);
+  const source = input.toString("utf8");
+  // Runtime lookups use only plain singular msgids.
+  if (/^\s*(?:msgctxt|msgid_plural|msgstr\[)/m.test(source)) {
+    throw new Error(`${path}: contextual and plural translations are not supported`);
   }
-  if (current) entries.set(current.msgid, current.msgstr);
-  return entries;
+  if (/^\s*#[,=].*\bfuzzy\b/m.test(source)) {
+    throw new Error(`${path}: fuzzy translations are excluded from compiled catalogs`);
+  }
+  return execFileSync("msgfmt", ["--check", "--check-format", "-o", "-", "-"], { input });
 }
 
 function placeholders(value) {
@@ -97,8 +79,8 @@ for (const code of linguas) {
     failed = true;
     continue;
   }
-  const bytes = execFileSync("msgfmt", ["--check", "--check-format", "-o", "-", "--", path]);
-  const entries = parsePo(readFileSync(path, "utf-8"));
+  const bytes = compileCatalog(path);
+  const entries = parseCatalog(bytes);
   for (const string of sourceStrings) {
     const translated = entries.get(string);
     if (!translated) {
